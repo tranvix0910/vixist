@@ -19,7 +19,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::{Artifact, Error, Result, Scope};
 
 /// Bump when the tables change. An older or newer database is dropped and rebuilt.
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 
 /// Persistent store of the last scan results.
 pub struct ScanCache {
@@ -60,7 +60,7 @@ impl ScanCache {
                 "DROP TABLE IF EXISTS dirs;
                  DROP TABLE IF EXISTS artifacts;
                  CREATE TABLE dirs (path TEXT PRIMARY KEY, mtime INTEGER NOT NULL);
-                 CREATE TABLE artifacts (path TEXT PRIMARY KEY, dir TEXT NOT NULL, json TEXT NOT NULL);
+                 CREATE TABLE artifacts (path TEXT PRIMARY KEY, dir TEXT NOT NULL, json TEXT NOT NULL, root_mtime INTEGER);
                  CREATE INDEX artifacts_dir ON artifacts (dir);
                  DELETE FROM schema_version;
                  INSERT INTO schema_version (version) VALUES ({SCHEMA_VERSION});"
@@ -114,14 +114,24 @@ impl ScanCache {
         }
         {
             let mut insert = tx.prepare_cached(
-                "INSERT OR REPLACE INTO artifacts (path, dir, json) VALUES (?1, ?2, ?3)",
+                "INSERT OR REPLACE INTO artifacts (path, dir, json, root_mtime) VALUES (?1, ?2, ?3, ?4)",
             )?;
             for a in artifacts {
                 let dir = match &a.scope {
                     Scope::Project(dir) => dir.as_path(),
                     _ => a.path.as_path(),
                 };
-                insert.execute(params![key(&a.path), key(dir), serde_json::to_string(a)?])?;
+                // Root mtime now, so the next scan can tell whether the size is still valid.
+                let mtime = std::fs::symlink_metadata(&a.path)
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .map(nanos);
+                insert.execute(params![
+                    key(&a.path),
+                    key(dir),
+                    serde_json::to_string(a)?,
+                    mtime
+                ])?;
             }
         }
         Ok(tx.commit()?)
@@ -172,6 +182,24 @@ impl ScanCache {
     }
 
     /// Replace the stored global listing, stamped with the current time.
+    /// Size and root mtime of every cached project artifact, for [`crate::scan::ScanOpts::known_sizes`].
+    pub fn known_sizes(&self) -> Result<std::collections::HashMap<PathBuf, (u64, SystemTime)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT json, root_mtime FROM artifacts WHERE root_mtime IS NOT NULL")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+        let mut out = std::collections::HashMap::new();
+        for row in rows {
+            let (json, mtime) = row?;
+            let a: Artifact = serde_json::from_str(&json)?;
+            if matches!(a.scope, Scope::Project(_)) {
+                let t = UNIX_EPOCH + std::time::Duration::from_nanos(mtime.max(0) as u64);
+                out.insert(a.path, (a.size, t));
+            }
+        }
+        Ok(out)
+    }
+
     pub fn store_global(&mut self, artifacts: &[Artifact]) -> Result<()> {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -233,6 +261,37 @@ fn nanos(t: SystemTime) -> i64 {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn known_sizes_round_trip_with_root_mtime() {
+        let tmp = tempfile::tempdir().unwrap();
+        let proj = tmp.path().join("p");
+        let nm = proj.join("node_modules");
+        std::fs::create_dir_all(&nm).unwrap();
+        let mut c = ScanCache::open(&tmp.path().join("c.sqlite")).unwrap();
+        let mut a = crate::Artifact {
+            provider: "npm".into(),
+            name: "node_modules".into(),
+            version: None,
+            path: nm.clone(),
+            scope: Scope::Project(proj),
+            kind: crate::ArtifactKind::Dependencies,
+            size: 42,
+            last_used: None,
+            stale: false,
+            safety: Default::default(),
+            safety_reason: String::new(),
+        };
+        c.store(&[tmp.path().to_path_buf()], std::slice::from_ref(&a))
+            .unwrap();
+        let known = c.known_sizes().unwrap();
+        let mtime = std::fs::symlink_metadata(&nm).unwrap().modified().unwrap();
+        assert_eq!(known.get(&nm), Some(&(42, mtime)));
+        // Global and cache entries are not reused by the project walker.
+        a.scope = Scope::Cache;
+        c.store(&[tmp.path().to_path_buf()], &[a]).unwrap();
+        assert!(c.known_sizes().unwrap().is_empty());
+    }
     use super::*;
     use crate::ArtifactKind;
     use std::time::Duration;

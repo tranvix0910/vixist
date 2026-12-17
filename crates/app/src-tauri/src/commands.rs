@@ -43,6 +43,7 @@ pub fn start_scan(app: AppHandle, roots: Option<Vec<String>>) -> CmdResult<()> {
         let opts = ScanOpts {
             ignore: settings.ignore,
             protected_paths: settings.protected_paths.clone(),
+            known_sizes: cached_sizes(),
         };
         let (tx, rx) = mpsc::channel();
         let mut found = Vec::new();
@@ -200,6 +201,14 @@ fn load_cache() -> CmdResult<Vec<Artifact>> {
 fn protected_paths() -> Vec<String> {
     load_settings()
         .map(|s| s.protected_paths)
+        .unwrap_or_default()
+}
+
+/// Sizes from the last scan, reused for artifacts whose root dir did not change.
+fn cached_sizes() -> std::collections::HashMap<PathBuf, (u64, std::time::SystemTime)> {
+    ScanCache::default_path()
+        .filter(|p| p.exists())
+        .and_then(|p| ScanCache::open(&p).and_then(|c| c.known_sizes()).ok())
         .unwrap_or_default()
 }
 

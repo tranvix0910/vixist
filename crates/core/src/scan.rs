@@ -4,13 +4,13 @@
 //! be `'static`, so it cannot borrow the providers, and its busy-pool check can abort a
 //! walk while sizing jobs share the pool.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::Sender;
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
@@ -26,6 +26,13 @@ pub struct ScanOpts {
     pub ignore: Vec<String>,
     /// Globs that force `Keep` (from [`crate::settings::Settings::protected_paths`]).
     pub protected_paths: Vec<String>,
+    /// Sizes from the last scan, by artifact path, with the artifact root's mtime then.
+    /// An artifact whose root mtime is unchanged reuses its size instead of being walked
+    /// again; walking node_modules and target/ is nearly all of a scan's time.
+    /// shortcut: a change deep inside an artifact (not touching its root dir) keeps the
+    /// old size until the root changes; `vx scan --no-cache` re-measures everything.
+    #[serde(skip)]
+    pub known_sizes: HashMap<PathBuf, (u64, SystemTime)>,
 }
 
 /// Streamed while scanning. JSON: `{"type":"found", ...artifact}`, `{"type":"progress",
@@ -124,6 +131,7 @@ pub fn scan(
         ignore_paths,
         tx,
         protected: &opts.protected_paths,
+        known_sizes: &opts.known_sizes,
         hits: Mutex::default(),
         artifacts: AtomicU64::new(0),
         bytes: AtomicU64::new(0),
@@ -134,7 +142,10 @@ pub fn scan(
         for root in roots {
             // A symlinked root is not followed either.
             match fs::symlink_metadata(root) {
-                Ok(m) if m.is_dir() => s.spawn(|s| w.visit(s, root.clone())),
+                Ok(m) if m.is_dir() => {
+                    let (w, dev) = (&w, device(&m));
+                    s.spawn(move |s| w.visit(s, root.clone(), dev))
+                }
                 Ok(_) => {}
                 Err(_) => {
                     w.errors.fetch_add(1, Relaxed);
@@ -153,12 +164,31 @@ pub fn scan(
     summary
 }
 
+/// Filesystem id of `m` on unix; None elsewhere (Windows drive letters are separate roots).
+#[cfg(unix)]
+fn device(m: &fs::Metadata) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt;
+    Some(m.dev())
+}
+
+#[cfg(not(unix))]
+fn device(_m: &fs::Metadata) -> Option<u64> {
+    None
+}
+
+/// True when `dir` is a mount point of another filesystem than the walk's root.
+fn other_device(dir: &Path, dev: Option<u64>) -> bool {
+    let Some(dev) = dev else { return false };
+    fs::symlink_metadata(dir).is_ok_and(|m| device(&m) != Some(dev))
+}
+
 struct Walker<'a> {
     providers: &'a [Box<dyn Provider>],
     ignore_names: HashSet<String>,
     ignore_paths: Vec<PathBuf>,
     tx: &'a Sender<ScanEvent>,
     protected: &'a [String],
+    known_sizes: &'a HashMap<PathBuf, (u64, SystemTime)>,
     /// Artifact paths already reported; never reported twice or descended into.
     hits: Mutex<HashSet<PathBuf>>,
     artifacts: AtomicU64,
@@ -168,7 +198,9 @@ struct Walker<'a> {
 }
 
 impl<'a> Walker<'a> {
-    fn visit<'s>(&'s self, s: &rayon::Scope<'s>, dir: PathBuf) {
+    /// `dev` is the root's filesystem: like `find -xdev`, the walk never crosses into
+    /// another mount (network shares, container volumes, disk images, Time Machine).
+    fn visit<'s>(&'s self, s: &rayon::Scope<'s>, dir: PathBuf, dev: Option<u64>) {
         let Ok(rd) = fs::read_dir(&dir) else {
             self.errors.fetch_add(1, Relaxed);
             return;
@@ -209,10 +241,10 @@ impl<'a> Walker<'a> {
         }
 
         for sub in subdirs {
-            if self.skip(&sub) {
+            if self.skip(&sub) || other_device(&sub, dev) {
                 continue;
             }
-            s.spawn(move |s| self.visit(s, sub));
+            s.spawn(move |s| self.visit(s, sub, dev));
         }
     }
 
@@ -224,10 +256,13 @@ impl<'a> Walker<'a> {
     }
 
     fn report(&self, provider: &str, project: PathBuf, hit: ProjectHit) {
-        let size = size::dir_size(&hit.path).bytes;
         let last_used = fs::symlink_metadata(&hit.path)
             .and_then(|m| m.modified())
             .ok();
+        let size = match (self.known_sizes.get(&hit.path), last_used) {
+            (Some(&(size, then)), Some(now)) if then == now => size,
+            _ => size::dir_size(&hit.path).bytes,
+        };
         self.artifacts.fetch_add(1, Relaxed);
         self.bytes.fetch_add(size, Relaxed);
         let mut a = Artifact {
@@ -334,6 +369,57 @@ mod tests {
             .collect();
         found.sort_by(|a, b| a.path.cmp(&b.path));
         (found, summary)
+    }
+
+    fn run_with_sizes(root: &Path, known: HashMap<PathBuf, (u64, SystemTime)>) -> Vec<Artifact> {
+        let providers: Vec<Box<dyn Provider>> = vec![Box::new(Node)];
+        let (tx, rx) = mpsc::channel();
+        let opts = ScanOpts {
+            known_sizes: known,
+            ..Default::default()
+        };
+        scan(&[root.to_path_buf()], &providers, &opts, &tx);
+        drop(tx);
+        rx.iter()
+            .filter_map(|e| match e {
+                ScanEvent::Found(a) => Some(a),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn other_device_only_for_a_different_filesystem() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = device(&fs::symlink_metadata(tmp.path()).unwrap());
+        assert!(!other_device(tmp.path(), dev));
+        assert!(!other_device(tmp.path(), None));
+        #[cfg(unix)]
+        assert!(other_device(tmp.path(), dev.map(|d| d.wrapping_add(1))));
+    }
+
+    #[test]
+    fn reuses_cached_size_while_artifact_root_is_unchanged() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("app");
+        project(&p);
+        let nm = p.join("node_modules");
+        let mtime = fs::symlink_metadata(&nm).unwrap().modified().unwrap();
+        // A sentinel size proves the walk was skipped: the real size is never 7.
+        let found = run_with_sizes(tmp.path(), HashMap::from([(nm.clone(), (7, mtime))]));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].size, 7);
+    }
+
+    #[test]
+    fn remeasures_when_artifact_root_changed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("app");
+        project(&p);
+        let nm = p.join("node_modules");
+        let old = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1);
+        let found = run_with_sizes(tmp.path(), HashMap::from([(nm, (7, old))]));
+        assert!(found[0].size > 7, "stale size reused: {}", found[0].size);
     }
 
     #[test]

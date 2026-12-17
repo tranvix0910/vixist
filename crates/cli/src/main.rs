@@ -50,6 +50,9 @@ enum Command {
         /// Only show artifacts with this safety level (repeatable).
         #[arg(long = "safety", value_enum)]
         safety: Vec<SafetyArg>,
+        /// Measure every artifact again instead of reusing sizes from the last scan.
+        #[arg(long)]
+        no_cache: bool,
     },
     /// List artifacts from the last scan, or global packages and caches with --global.
     List {
@@ -164,6 +167,7 @@ fn main() -> anyhow::Result<()> {
             min_size,
             stale_days,
             safety,
+            no_cache,
         } => {
             let settings = load_settings()?;
             let providers = pick_providers(&providers)?;
@@ -178,6 +182,11 @@ fn main() -> anyhow::Result<()> {
             let opts = ScanOpts {
                 ignore: settings.ignore.clone(),
                 protected_paths: settings.protected_paths.clone(),
+                known_sizes: if no_cache {
+                    Default::default()
+                } else {
+                    cached_sizes()
+                },
             };
             let (mut found, summary) = run_scan(&roots, &providers, &opts);
             stale::mark_stale(&mut found, stale_days.unwrap_or(settings.stale_days));
@@ -759,6 +768,14 @@ fn pick_providers(ids: &[String]) -> anyhow::Result<Vec<Box<dyn Provider>>> {
         .into_iter()
         .filter(|p| ids.is_empty() || ids.iter().any(|id| id == p.id()))
         .collect())
+}
+
+/// Sizes from the last scan; empty when there is no cache or it cannot be read.
+fn cached_sizes() -> std::collections::HashMap<PathBuf, (u64, std::time::SystemTime)> {
+    ScanCache::default_path()
+        .filter(|p| p.exists())
+        .and_then(|p| ScanCache::open(&p).and_then(|c| c.known_sizes()).ok())
+        .unwrap_or_default()
 }
 
 /// Run the scan on a worker thread, showing a live counter on stderr when it is a terminal.
