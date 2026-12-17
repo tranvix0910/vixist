@@ -7,7 +7,7 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 ## M0: Foundation
 
 - [x] [#1](https://github.com/tranvix0910/vixist/issues/1) Set up Cargo workspace
-- [ ] [#2](https://github.com/tranvix0910/vixist/issues/2) Add rustfmt and clippy config
+- [x] [#2](https://github.com/tranvix0910/vixist/issues/2) Add rustfmt and clippy config
 - [ ] [#3](https://github.com/tranvix0910/vixist/issues/3) Set up GitHub Actions CI for macOS and Windows
 - [ ] [#4](https://github.com/tranvix0910/vixist/issues/4) Define core domain model and Provider trait
 
