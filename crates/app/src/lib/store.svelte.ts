@@ -19,6 +19,10 @@ class Store {
   error = $state<string | null>(null);
   /** Selected artifact paths, shared by every view and the clean flow. */
   selected = new SvelteSet<string>();
+  /** Paths shown in the clean sheet, or null when it is closed. */
+  cleaning = $state<string[] | null>(null);
+  /** True until settings and the first artifact lists have loaded. */
+  loading = $state(true);
 
   // Found events can arrive by the thousand; batch them into one array update per frame.
   #buffer: Artifact[] = [];
@@ -43,6 +47,7 @@ class Store {
       this.global = global;
       this.projects = cached;
     });
+    this.loading = false;
   }
 
   async scan() {
