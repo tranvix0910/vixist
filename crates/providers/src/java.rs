@@ -94,6 +94,8 @@ fn list(locations: Vec<(&'static str, PathBuf)>) -> Vec<Artifact> {
             kind: ArtifactKind::Cache,
             last_used: None,
             stale: false,
+            safety: Default::default(),
+            safety_reason: String::new(),
         })
         .collect()
 }

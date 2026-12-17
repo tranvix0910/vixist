@@ -103,6 +103,8 @@ fn artifact(name: String, path: PathBuf, scope: Scope, kind: ArtifactKind) -> Ar
         kind,
         last_used: None,
         stale: false,
+        safety: Default::default(),
+        safety_reason: String::new(),
     }
 }
 

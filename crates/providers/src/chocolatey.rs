@@ -106,6 +106,8 @@ fn artifact(
         kind,
         last_used: None,
         stale: false,
+        safety: Default::default(),
+        safety_reason: String::new(),
     }
 }
 

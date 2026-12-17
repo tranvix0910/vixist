@@ -213,6 +213,8 @@ mod tests {
             size: 42,
             last_used: None,
             stale: false,
+            safety: Default::default(),
+            safety_reason: String::new(),
         }
     }
 

@@ -10,6 +10,7 @@ pub mod leftovers;
 mod model;
 mod package;
 mod provider;
+pub mod safety;
 pub mod scan;
 pub mod settings;
 pub mod size;
@@ -22,3 +23,4 @@ pub use package::{
     InstalledPackage, OpKind, Operation, Outdated, PackageManager, PackageRef, SearchHit,
 };
 pub use provider::{CleanCommand, DirEntryInfo, ProjectHit, Provider};
+pub use safety::Safety;

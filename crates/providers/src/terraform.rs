@@ -106,6 +106,8 @@ fn list_plugin_cache(cache: &Path) -> Vec<Artifact> {
                         kind: ArtifactKind::Cache,
                         last_used: None,
                         stale: false,
+                        safety: Default::default(),
+                        safety_reason: String::new(),
                     });
                 }
             }

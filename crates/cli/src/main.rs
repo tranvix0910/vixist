@@ -12,7 +12,8 @@ use vixist_core::job::{self, JobEvent, JobRunner, OpRecord, Outcome};
 use vixist_core::scan::{self, ScanEvent, ScanOpts, ScanSummary};
 use vixist_core::settings::Settings;
 use vixist_core::{
-    stale, Artifact, CleanCommand, OpKind, Operation, PackageManager, PackageRef, Provider,
+    safety, stale, Artifact, CleanCommand, OpKind, Operation, PackageManager, PackageRef, Provider,
+    Safety,
 };
 
 mod elevate;
@@ -46,6 +47,9 @@ enum Command {
         /// Mark projects unused for this many days as stale. Default: settings (90).
         #[arg(long)]
         stale_days: Option<u64>,
+        /// Only show artifacts with this safety level (repeatable).
+        #[arg(long = "safety", value_enum)]
+        safety: Vec<SafetyArg>,
     },
     /// List artifacts from the last scan, or global packages and caches with --global.
     List {
@@ -56,6 +60,9 @@ enum Command {
         json: bool,
         #[arg(long = "provider")]
         providers: Vec<String>,
+        /// Only show artifacts with this safety level (repeatable).
+        #[arg(long = "safety", value_enum)]
+        safety: Vec<SafetyArg>,
     },
     /// Clean artifacts (moves to Trash unless --permanent).
     ///
@@ -72,6 +79,9 @@ enum Command {
         /// Select artifacts from these provider ids.
         #[arg(long = "provider", group = "selection")]
         providers: Vec<String>,
+        /// Select every artifact rated safe.
+        #[arg(long, group = "selection")]
+        safe: bool,
         /// Show what would be removed without removing anything.
         #[arg(long)]
         dry_run: bool,
@@ -153,6 +163,7 @@ fn main() -> anyhow::Result<()> {
             providers,
             min_size,
             stale_days,
+            safety,
         } => {
             let settings = load_settings()?;
             let providers = pick_providers(&providers)?;
@@ -166,11 +177,14 @@ fn main() -> anyhow::Result<()> {
             };
             let opts = ScanOpts {
                 ignore: settings.ignore.clone(),
+                protected_paths: settings.protected_paths.clone(),
             };
             let (mut found, summary) = run_scan(&roots, &providers, &opts);
             stale::mark_stale(&mut found, stale_days.unwrap_or(settings.stale_days));
+            // Stale changes the rating.
+            safety::rate(&mut found, &settings.protected_paths);
             save_cache(&roots, &found);
-            found.retain(|a| a.size >= min_size.unwrap_or(0));
+            found.retain(|a| a.size >= min_size.unwrap_or(0) && keep_level(&safety, a));
             print_artifacts(&mut found, json)?;
             eprintln!(
                 "{} artifacts, {} in {} dirs ({} ms, {} errors)",
@@ -185,14 +199,16 @@ fn main() -> anyhow::Result<()> {
             global,
             json,
             providers,
+            safety,
         } => {
             let picked = pick_providers(&providers)?;
+            let protected = load_settings()?.protected_paths;
             let mut arts = if global {
-                list_global(&picked)
+                list_global(&picked, &protected)
             } else {
-                load_cache()?
+                load_cache(&protected)?
             };
-            arts.retain(|a| picked.iter().any(|p| p.id() == a.provider));
+            arts.retain(|a| picked.iter().any(|p| p.id() == a.provider) && keep_level(&safety, a));
             print_artifacts(&mut arts, json)?;
             let total: u64 = arts.iter().map(|a| a.size).sum();
             eprintln!("{} artifacts, {}", arts.len(), human_size(total));
@@ -201,18 +217,29 @@ fn main() -> anyhow::Result<()> {
             paths,
             stale,
             providers,
+            safe,
             dry_run,
             permanent,
             yes,
         } => {
             let picked = pick_providers(&providers)?;
-            let mut known = load_cache()?;
-            known.extend(list_global(&picked));
+            let protected = load_settings()?.protected_paths;
+            let mut known = load_cache(&protected)?;
+            // `--safe` alone means the last scan; caches join only with --provider or paths.
+            if !safe || !providers.is_empty() || !paths.is_empty() {
+                known.extend(list_global(&picked, &protected));
+            }
             let paths = paths
                 .iter()
                 .map(std::path::absolute)
                 .collect::<io::Result<Vec<_>>>()?;
-            let selected = select(known, &paths, &providers, stale)?;
+            let mut selected = select(known, &paths, &providers, stale)?;
+            if stale.is_some() {
+                safety::rate(&mut selected, &protected);
+            }
+            if safe {
+                selected.retain(|a| a.safety == Safety::Safe);
+            }
             if selected.is_empty() {
                 eprintln!("nothing to clean");
                 return Ok(());
@@ -221,6 +248,16 @@ fn main() -> anyhow::Result<()> {
             print_artifacts(&mut plan.items.clone(), false)?;
             for r in &plan.refused {
                 eprintln!("skipped: {}: {}", r.path.display(), r.error);
+            }
+            if plan.review_count > 0 {
+                eprintln!(
+                    "review: {} items ({}) are slow to restore or may be in use",
+                    plan.review_count,
+                    human_size(plan.review_bytes)
+                );
+            }
+            if plan.items.is_empty() {
+                bail!("all {} selected items were refused", plan.refused.len());
             }
             let action = if permanent {
                 "Permanently delete"
@@ -585,15 +622,16 @@ fn store_record(rec: &OpRecord) {
     }
 }
 
-fn list_global(providers: &[Box<dyn Provider>]) -> Vec<Artifact> {
-    let (arts, errors) = scan::list_global(providers);
+fn list_global(providers: &[Box<dyn Provider>], protected: &[String]) -> Vec<Artifact> {
+    let (arts, errors) = scan::list_global(providers, protected);
     for e in errors {
         eprintln!("warning: {e}");
     }
     arts
 }
 
-fn load_cache() -> anyhow::Result<Vec<Artifact>> {
+/// The last scan, re-rated: rows cached before ratings existed or before a settings change.
+fn load_cache(protected: &[String]) -> anyhow::Result<Vec<Artifact>> {
     let Some(p) = ScanCache::default_path() else {
         return Ok(Vec::new());
     };
@@ -601,7 +639,9 @@ fn load_cache() -> anyhow::Result<Vec<Artifact>> {
         return Ok(Vec::new());
     }
     let cache = ScanCache::open(&p).with_context(|| format!("opening {}", p.display()))?;
-    Ok(cache.load()?)
+    let mut arts = cache.load()?;
+    safety::rate(&mut arts, protected);
+    Ok(arts)
 }
 
 /// Replace the cached results under `roots`. A failure only warns: the scan output is already printed.
@@ -656,6 +696,37 @@ fn select(
         known.retain(|a| a.stale);
     }
     Ok(known)
+}
+
+/// `--safety` values.
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum SafetyArg {
+    Safe,
+    Review,
+    Keep,
+}
+
+impl From<SafetyArg> for Safety {
+    fn from(s: SafetyArg) -> Self {
+        match s {
+            SafetyArg::Safe => Safety::Safe,
+            SafetyArg::Review => Safety::Review,
+            SafetyArg::Keep => Safety::Keep,
+        }
+    }
+}
+
+/// True when no `--safety` was given or `a` has one of the given levels.
+fn keep_level(levels: &[SafetyArg], a: &Artifact) -> bool {
+    levels.is_empty() || levels.iter().any(|&l| Safety::from(l) == a.safety)
+}
+
+fn safety_label(s: Safety) -> &'static str {
+    match s {
+        Safety::Safe => "safe",
+        Safety::Review => "review",
+        Safety::Keep => "keep",
+    }
 }
 
 /// Ask a yes/no question on stderr. Refuses when stdin is not a terminal (use --yes).
@@ -732,20 +803,21 @@ fn print_artifacts(arts: &mut [Artifact], json: bool) -> anyhow::Result<()> {
 }
 
 fn table(arts: &[Artifact]) -> String {
-    let rows: Vec<[String; 5]> = arts
+    let rows: Vec<[String; 6]> = arts
         .iter()
         .map(|a| {
             [
                 human_size(a.size),
                 a.provider.clone(),
                 a.name.clone(),
+                safety_label(a.safety).into(),
                 if a.stale { "stale" } else { "" }.into(),
                 a.path.display().to_string(),
             ]
         })
         .collect();
-    let header = ["SIZE", "PROVIDER", "NAME", "STALE", "PATH"].map(String::from);
-    let mut w = [0; 5];
+    let header = ["SIZE", "PROVIDER", "NAME", "SAFETY", "STALE", "PATH"].map(String::from);
+    let mut w = [0; 6];
     for r in std::iter::once(&header).chain(&rows) {
         for (i, c) in r.iter().enumerate() {
             w[i] = w[i].max(c.chars().count());
@@ -754,16 +826,18 @@ fn table(arts: &[Artifact]) -> String {
     let mut out = String::new();
     for r in std::iter::once(&header).chain(&rows) {
         let line = format!(
-            "{:>w0$}  {:<w1$}  {:<w2$}  {:<w3$}  {}",
+            "{:>w0$}  {:<w1$}  {:<w2$}  {:<w3$}  {:<w4$}  {}",
             r[0],
             r[1],
             r[2],
             r[3],
             r[4],
+            r[5],
             w0 = w[0],
             w1 = w[1],
             w2 = w[2],
-            w3 = w[3]
+            w3 = w[3],
+            w4 = w[4]
         );
         out.push_str(line.trim_end());
         out.push('\n');
@@ -820,6 +894,8 @@ mod tests {
             size,
             last_used: None,
             stale: false,
+            safety: Default::default(),
+            safety_reason: String::new(),
         }
     }
 

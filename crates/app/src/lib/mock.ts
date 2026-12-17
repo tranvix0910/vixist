@@ -8,6 +8,7 @@ import type {
   CleanPlan,
   CleanReport,
   InstalledPackage,
+  Safety,
   ManagerInfo,
   Operation,
   OpKind,
@@ -31,24 +32,36 @@ let settings: Settings = {
   scan_roots: ["/Users/dev"],
   ignore: ["vendor"],
   stale_days: 90,
+  protected_paths: [],
   delete_mode: "trash",
   theme: "system",
 };
 
-const projectKinds: [string, string, ArtifactKind][] = [
-  ["npm", "node_modules", "dependencies"],
-  ["pnpm", "node_modules", "dependencies"],
-  ["cargo", "target", "build_output"],
-  ["python", ".venv", "dependencies"],
-  ["terraform", ".terraform", "dependencies"],
+const projectKinds: [string, string, ArtifactKind, Safety, string][] = [
+  ["npm", "node_modules", "dependencies", "review", "Reinstalled by npm install"],
+  ["pnpm", "node_modules", "dependencies", "review", "Reinstalled by pnpm install"],
+  ["cargo", "target", "build_output", "safe", "Rebuilt by cargo build"],
+  ["python", ".venv", "dependencies", "review", "Recreate the virtualenv to restore"],
+  ["python", "__pycache__", "build_output", "safe", "Recreated when Python runs"],
+  ["terraform", ".terraform", "dependencies", "safe", "Recreated by terraform init"],
 ];
 
 function projects(n: number): Artifact[] {
   const words = ["api", "web", "infra", "cli", "site", "worker", "demo", "lab", "tools", "core"];
   return Array.from({ length: n }, (_, i) => {
-    const [provider, dir, kind] = pick(projectKinds);
-    const root = `/Users/dev/Projects/${pick(words)}-${pick(words)}-${i}`;
+    const [provider, dir, kind, level, reason] = pick(projectKinds);
+    const backup = rand() < 0.05;
+    const root = `/Users/dev/${backup ? "Backups/2025-06" : "Projects"}/${pick(words)}-${pick(words)}-${i}`;
     const age = Math.floor(rand() * 300);
+    const stale = age > settings.stale_days;
+    // Mirrors vixist-core safety.rs: protected path, then stale review -> safe, then "changed N days ago".
+    const [safety, safety_reason]: [Safety, string] = backup
+      ? ["keep", "Inside a backup folder"]
+      : level !== "review"
+        ? [level, reason]
+        : stale
+          ? ["safe", `Project unused for ${age} days`]
+          : ["review", `Project changed ${age === 0 ? "today" : age === 1 ? "1 day ago" : `${age} days ago`}`];
     return {
       provider,
       name: root.split("/").pop()!,
@@ -58,25 +71,28 @@ function projects(n: number): Artifact[] {
       kind,
       size: Math.floor(rand() ** 3 * 3e9),
       last_used: now - age * DAY,
-      stale: age > settings.stale_days,
+      stale,
+      safety,
+      safety_reason,
     };
   });
 }
 
 const globals: Artifact[] = [
-  ["npm", "typescript", "5.9.2", "/usr/local/lib/node_modules/typescript", "global", "package", 23e6],
-  ["npm", "_cacache", null, "/Users/dev/.npm/_cacache", "cache", "cache", 2.1e9],
-  ["pnpm", "store v10", null, "/Users/dev/Library/pnpm/store/v10", "cache", "cache", 4.4e9],
-  ["yarn", "cache", null, "/Users/dev/Library/Caches/Yarn", "cache", "cache", 1.2e9],
-  ["cargo", "registry", null, "/Users/dev/.cargo/registry", "cache", "cache", 1.8e9],
-  ["cargo", "stable-aarch64-apple-darwin", "1.90.0", "/Users/dev/.rustup/toolchains/stable", "global", "toolchain", 1.3e9],
-  ["python", "uv cache", null, "/Users/dev/.cache/uv", "cache", "cache", 3.1e9],
-  ["python", "pip cache", null, "/Users/dev/Library/Caches/pip", "cache", "cache", 6e8],
-  ["terraform", "plugin cache", null, "/Users/dev/.terraform.d/plugin-cache", "cache", "cache", 9e8],
-  ["docker", "Docker.raw", null, "/Users/dev/Library/Containers/com.docker.docker/Data/vms/0/data", "cache", "other", 1.6e10],
-  ["homebrew", "downloads", null, "/Users/dev/Library/Caches/Homebrew", "cache", "cache", 2.5e9],
-  ["homebrew", "node", "24.1.0", "/opt/homebrew/Cellar/node/24.1.0", "global", "package", 8e7],
-].map(([provider, name, version, path, scope, kind, size]) => ({
+  ["npm", "typescript", "5.9.2", "/usr/local/lib/node_modules/typescript", "global", "package", 23e6, "review", "Installed globally, check nothing uses it"],
+  ["npm", "_cacache", null, "/Users/dev/.npm/_cacache", "cache", "cache", 2.1e9, "safe", "Downloaded again by npm when needed"],
+  ["pnpm", "store v10", null, "/Users/dev/Library/pnpm/store/v10", "cache", "cache", 4.4e9, "review", "Shared by every pnpm project, slow to refill"],
+  ["yarn", "cache", null, "/Users/dev/Library/Caches/Yarn", "cache", "cache", 1.2e9, "safe", "Downloaded again by yarn when needed"],
+  ["cargo", "registry", null, "/Users/dev/.cargo/registry", "cache", "cache", 1.8e9, "safe", "Downloaded again by cargo when needed"],
+  ["cargo", "stable-aarch64-apple-darwin", "1.90.0", "/Users/dev/.rustup/toolchains/stable", "global", "toolchain", 1.3e9, "review", "Reinstall with rustup toolchain install"],
+  ["python", "uv cache", null, "/Users/dev/.cache/uv", "cache", "cache", 3.1e9, "safe", "Downloaded again by python when needed"],
+  ["python", "pip cache", null, "/Users/dev/Library/Caches/pip", "cache", "cache", 6e8, "safe", "Downloaded again by python when needed"],
+  ["terraform", "plugin cache", null, "/Users/dev/.terraform.d/plugin-cache", "cache", "cache", 9e8, "safe", "Downloaded again by terraform when needed"],
+  ["docker", "pgdata", null, "docker:volume/pgdata", "global", "other", 1.6e9, "keep", "Docker volume holds container data"],
+  ["docker", "build cache", null, "docker:build-cache", "cache", "cache", 3.2e9, "safe", "Rebuilt by docker build"],
+  ["homebrew", "downloads", null, "/Users/dev/Library/Caches/Homebrew", "cache", "cache", 2.5e9, "safe", "Downloaded again by homebrew when needed"],
+  ["homebrew", "node", "24.1.0", "/opt/homebrew/Cellar/node/24.1.0", "global", "package", 8e7, "review", "Installed globally, check nothing uses it"],
+].map(([provider, name, version, path, scope, kind, size, safety, safety_reason]) => ({
   provider: provider as string,
   name: name as string,
   version: version as string | null,
@@ -86,6 +102,8 @@ const globals: Artifact[] = [
   size: size as number,
   last_used: now - Math.floor(rand() * 60) * DAY,
   stale: false,
+  safety: safety as Safety,
+  safety_reason: safety_reason as string,
 }));
 
 let found: Artifact[] = projects(Number(params.get("rows") ?? 300));
@@ -122,9 +140,20 @@ function scan() {
 }
 
 function plan(paths: string[], permanent: boolean): CleanPlan {
-  const all = [...found, ...globals];
-  const items = all.filter((a) => paths.includes(a.path));
-  return { items, total_bytes: items.reduce((s, a) => s + a.size, 0), dry_run: false, permanent, refused: [] };
+  const all = [...found, ...globals].filter((a) => paths.includes(a.path));
+  const items = all.filter((a) => a.safety !== "keep");
+  const review = items.filter((a) => a.safety === "review");
+  const refused = all.filter((a) => a.safety === "keep").map((a) => ({ path: a.path, error: `kept: ${a.safety_reason}` }));
+  const sum = (xs: Artifact[]) => xs.reduce((s, a) => s + a.size, 0);
+  return {
+    items,
+    total_bytes: sum(items),
+    dry_run: false,
+    permanent,
+    refused,
+    review_count: review.length,
+    review_bytes: sum(review),
+  };
 }
 
 export async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {

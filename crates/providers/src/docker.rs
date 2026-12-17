@@ -199,6 +199,8 @@ fn artifact(
         size,
         last_used: None,
         stale: false,
+        safety: Default::default(),
+        safety_reason: String::new(),
     }
 }
 

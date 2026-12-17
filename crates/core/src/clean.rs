@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Artifact, CleanCommand, DirEntryInfo, Provider, Scope};
+use crate::{safety, Artifact, CleanCommand, DirEntryInfo, Provider, Safety, Scope};
 
 /// How to clean.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,6 +27,11 @@ pub struct CleanPlan {
     /// Requested paths that will not be touched, with the reason.
     #[serde(default)]
     pub refused: Vec<CleanFailure>,
+    /// Planned items rated [`Safety::Review`]: allowed, but the user should look first.
+    #[serde(default)]
+    pub review_count: u64,
+    #[serde(default)]
+    pub review_bytes: u64,
 }
 
 /// A path that could not be cleaned.
@@ -49,7 +54,8 @@ pub struct CleanReport {
 ///
 /// Duplicate paths are merged. Paths that must never be removed (root, home or one
 /// of its ancestors, well-known user and system folders, relative paths) are moved
-/// to [`CleanPlan::refused`].
+/// to [`CleanPlan::refused`], and so are items rated [`Safety::Keep`]. Items rated
+/// [`Safety::Review`] are counted in [`CleanPlan::review_count`] and `review_bytes`.
 pub fn plan(artifacts: &[Artifact], opts: &CleanOpts) -> CleanPlan {
     let mut out = CleanPlan {
         dry_run: opts.dry_run,
@@ -60,13 +66,21 @@ pub fn plan(artifacts: &[Artifact], opts: &CleanOpts) -> CleanPlan {
         if out.items.iter().any(|i| i.path == a.path) {
             continue;
         }
-        match protected_reason(&a.path).filter(|_| !is_pseudo(&a.path)) {
-            Some(why) => out.refused.push(CleanFailure {
+        let why = protected_reason(&a.path)
+            .filter(|_| !is_pseudo(&a.path))
+            .map(String::from)
+            .or_else(|| keep_reason(a));
+        match why {
+            Some(error) => out.refused.push(CleanFailure {
                 path: a.path.clone(),
-                error: why.into(),
+                error,
             }),
             None => {
                 out.total_bytes += a.size;
+                if a.safety == Safety::Review {
+                    out.review_count += 1;
+                    out.review_bytes += a.size;
+                }
                 out.items.push(a.clone());
             }
         }
@@ -91,6 +105,16 @@ pub fn plan_paths(paths: &[PathBuf], known: &[Artifact], opts: &CleanOpts) -> Cl
     let mut out = plan(&found, opts);
     out.refused.extend(unknown);
     out
+}
+
+/// Why `a` is rated [`Safety::Keep`], if it is. The built-in rules are re-run so an
+/// old cache row or a hand-built artifact cannot skip them.
+fn keep_reason(a: &Artifact) -> Option<String> {
+    let (level, why) = match a.safety {
+        Safety::Keep => (Safety::Keep, a.safety_reason.clone()),
+        _ => safety::assess(a, &[]),
+    };
+    (level == Safety::Keep).then(|| format!("kept: {why}"))
 }
 
 /// A pseudo path such as `docker:image/<id>`: the artifact lives outside the
@@ -303,6 +327,9 @@ fn check(
     native: Option<&CleanCommand>,
     providers: &[Box<dyn Provider>],
 ) -> Result<(), String> {
+    if let Some(why) = keep_reason(item) {
+        return Err(why);
+    }
     if is_pseudo(&item.path) {
         return match native {
             Some(_) => Ok(()),
@@ -442,6 +469,8 @@ mod tests {
             size,
             last_used: None,
             stale: false,
+            safety: Default::default(),
+            safety_reason: String::new(),
         }
     }
 
@@ -759,6 +788,43 @@ mod tests {
         assert!(protected_reason(Path::new("/users")).is_some());
         #[cfg(windows)]
         assert!(protected_reason(Path::new(r"C:\WINDOWS")).is_some());
+    }
+
+    #[test]
+    fn plan_refuses_keep_and_counts_review() {
+        let mut keep = art(abs("a"), 5);
+        keep.safety = Safety::Keep;
+        keep.safety_reason = "Docker volume holds container data".into();
+        let mut review = art(abs("b"), 3);
+        review.safety = Safety::Review;
+        let mut safe = art(abs("c"), 2);
+        safe.safety = Safety::Safe;
+        let p = plan(&[keep, review, safe], &opts(true, false));
+        assert_eq!(p.items.len(), 2);
+        assert_eq!((p.review_count, p.review_bytes, p.total_bytes), (1, 3, 5));
+        assert_eq!(p.refused.len(), 1);
+        assert_eq!(
+            p.refused[0].error,
+            "kept: Docker volume holds container data"
+        );
+    }
+
+    #[test]
+    fn keep_is_refused_even_when_rated_safe_or_hand_built() {
+        // An old cache row or a forged plan cannot skip the built-in rules.
+        let (dir, _) = fixture();
+        let nm = dir.path().join("My Backup/app/node_modules");
+        std::fs::create_dir_all(&nm).unwrap();
+        let mut a = art(&nm, 1);
+        a.safety = Safety::Safe;
+        assert_eq!(plan(&[a.clone()], &opts(false, false)).refused.len(), 1);
+        let forged = CleanPlan {
+            items: vec![a],
+            ..CleanPlan::default()
+        };
+        let r = execute(&forged, &[]);
+        assert!(r.cleaned.is_empty() && nm.exists());
+        assert_eq!(r.failed[0].error, "kept: Inside a backup folder");
     }
 
     #[cfg(unix)]

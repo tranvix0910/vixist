@@ -86,6 +86,8 @@ fn cache_artifact(name: &str, path: &Path) -> Artifact {
         size: dir_size(path).bytes,
         last_used: None,
         stale: false,
+        safety: Default::default(),
+        safety_reason: String::new(),
     }
 }
 

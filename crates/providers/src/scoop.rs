@@ -82,6 +82,8 @@ fn apps(root: &Path) -> Vec<Artifact> {
                 kind: ArtifactKind::Package,
                 last_used: None,
                 stale: false,
+                safety: Default::default(),
+                safety_reason: String::new(),
             }
         })
         .collect()
@@ -98,6 +100,8 @@ fn cache(path: &Path) -> Artifact {
         size: dir_size(path).bytes,
         last_used: None,
         stale: false,
+        safety: Default::default(),
+        safety_reason: String::new(),
     }
 }
 

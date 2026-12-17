@@ -125,6 +125,8 @@ pub fn cache_artifact(provider: &str, name: &str, path: PathBuf) -> Option<Artif
         kind: ArtifactKind::Cache,
         last_used: None,
         stale: false,
+        safety: Default::default(),
+        safety_reason: String::new(),
     })
 }
 

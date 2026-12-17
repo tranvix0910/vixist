@@ -138,6 +138,8 @@ pub fn clean(items: &[Leftover], dry_run: bool) -> CleanReport {
             size: l.size,
             last_used: None,
             stale: false,
+            safety: Default::default(),
+            safety_reason: String::new(),
         })
         .collect();
     let opts = CleanOpts {

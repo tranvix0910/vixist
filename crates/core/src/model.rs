@@ -3,6 +3,8 @@ use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
+use crate::safety::Safety;
+
 /// Where an artifact lives.
 ///
 /// JSON: `{"type":"global"}`, `{"type":"cache"}`, `{"type":"project","path":"/abs/project"}`.
@@ -54,6 +56,12 @@ pub struct Artifact {
     /// Set by [`crate::stale::mark_stale`].
     #[serde(default)]
     pub stale: bool,
+    /// Set by [`crate::safety::rate`].
+    #[serde(default)]
+    pub safety: Safety,
+    /// One plain line explaining [`Artifact::safety`], e.g. "Rebuilt by cargo build".
+    #[serde(default)]
+    pub safety_reason: String,
 }
 
 mod unix_secs {
@@ -93,6 +101,8 @@ mod tests {
             size: 42,
             last_used: Some(UNIX_EPOCH + Duration::from_secs(1_700_000_000)),
             stale: false,
+            safety: Default::default(),
+            safety_reason: String::new(),
         }
     }
 

@@ -10,6 +10,7 @@
   // Edit a copy; nothing is persisted until Save.
   let draft = $state<Settings>(structuredClone($state.snapshot(store.settings!)));
   let pattern = $state("");
+  let guard = $state("");
   let saved = $state(false);
   const dirty = $derived(JSON.stringify(draft) !== JSON.stringify(store.settings));
 
@@ -25,6 +26,14 @@
     const p = pattern.trim();
     if (p && !draft.ignore.includes(p)) draft.ignore.push(p);
     pattern = "";
+  }
+
+  function addProtected(e: SubmitEvent) {
+    e.preventDefault();
+    const p = guard.trim();
+    draft.protected_paths ??= [];
+    if (p && !draft.protected_paths.includes(p)) draft.protected_paths.push(p);
+    guard = "";
   }
 
   const step = (d: number) => (draft.stale_days = Math.max(1, Math.round((draft.stale_days || 90) + d)));
@@ -94,6 +103,27 @@
         </form>
       </div>
       <p class="footnote">Folders skipped during scans: a folder name such as <code>vendor</code> (matches anywhere) or an absolute path.</p>
+    </section>
+
+    <section aria-labelledby="protected">
+      <h2 id="protected" class="group-title">Protected folders</h2>
+      <div class="group card">
+        <ul aria-labelledby="protected">
+          {#each draft.protected_paths ?? [] as p, i (p)}
+            <li class="row">
+              <code class="truncate grow">{p}</code>
+              <button class="plain icon" aria-label="Remove {p}" title="Remove" onclick={() => draft.protected_paths.splice(i, 1)}>
+                <Minus size={15} />
+              </button>
+            </li>
+          {/each}
+        </ul>
+        <form class="row foot" onsubmit={addProtected}>
+          <input type="text" class="grow" aria-label="New protected folder" placeholder="Absolute path or glob, e.g. ~/Clients/*" bind:value={guard} />
+          <button type="submit" disabled={!guard.trim()}>Add</button>
+        </form>
+      </div>
+      <p class="footnote">Artifacts here are always rated Keep and never cleaned. Backup, snapshot and cloud-sync folders are protected already.</p>
     </section>
 
     <section aria-labelledby="general">

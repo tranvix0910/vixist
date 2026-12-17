@@ -97,6 +97,8 @@ fn artifact(name: &str, version: Option<String>, path: PathBuf, kind: ArtifactKi
         kind,
         last_used: None,
         stale: false,
+        safety: Default::default(),
+        safety_reason: String::new(),
     }
 }
 

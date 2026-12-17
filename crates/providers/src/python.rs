@@ -111,6 +111,8 @@ fn list_caches(pip: Option<PathBuf>, uv: Option<PathBuf>) -> Vec<Artifact> {
             kind: ArtifactKind::Cache,
             last_used: None,
             stale: false,
+            safety: Default::default(),
+            safety_reason: String::new(),
         })
         .collect()
 }

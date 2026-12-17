@@ -33,6 +33,8 @@ pub struct Settings {
     pub ignore: Vec<String>,
     /// Projects untouched for this many days are flagged stale.
     pub stale_days: u64,
+    /// Globs or folders that always rate `Keep` (`~/` is home, `*` and `?` wildcards).
+    pub protected_paths: Vec<String>,
     pub delete_mode: DeleteMode,
     pub theme: Theme,
 }
@@ -43,6 +45,7 @@ impl Default for Settings {
             scan_roots: dirs::home_dir().into_iter().collect(),
             ignore: Vec::new(),
             stale_days: 90,
+            protected_paths: Vec::new(),
             delete_mode: DeleteMode::Trash,
             theme: Theme::System,
         }

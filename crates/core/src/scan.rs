@@ -16,13 +16,16 @@ use serde::{Deserialize, Serialize};
 
 use rayon::prelude::*;
 
-use crate::{size, Artifact, DirEntryInfo, Error, ProjectHit, Provider, Scope};
+use crate::{safety, size, Artifact, DirEntryInfo, Error, ProjectHit, Provider, Scope};
 
 /// Scan options.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ScanOpts {
     /// Directory names or absolute paths to skip (from [`crate::settings::Settings::ignore`]).
     pub ignore: Vec<String>,
+    /// Globs that force `Keep` (from [`crate::settings::Settings::protected_paths`]).
+    pub protected_paths: Vec<String>,
 }
 
 /// Streamed while scanning. JSON: `{"type":"found", ...artifact}`, `{"type":"progress",
@@ -120,6 +123,7 @@ pub fn scan(
         ignore_names,
         ignore_paths,
         tx,
+        protected: &opts.protected_paths,
         hits: Mutex::default(),
         artifacts: AtomicU64::new(0),
         bytes: AtomicU64::new(0),
@@ -154,6 +158,7 @@ struct Walker<'a> {
     ignore_names: HashSet<String>,
     ignore_paths: Vec<PathBuf>,
     tx: &'a Sender<ScanEvent>,
+    protected: &'a [String],
     /// Artifact paths already reported; never reported twice or descended into.
     hits: Mutex<HashSet<PathBuf>>,
     artifacts: AtomicU64,
@@ -225,7 +230,7 @@ impl<'a> Walker<'a> {
             .ok();
         self.artifacts.fetch_add(1, Relaxed);
         self.bytes.fetch_add(size, Relaxed);
-        let _ = self.tx.send(ScanEvent::Found(Artifact {
+        let mut a = Artifact {
             provider: provider.to_string(),
             name: hit.name,
             version: hit.version,
@@ -235,7 +240,11 @@ impl<'a> Walker<'a> {
             size,
             last_used,
             stale: false,
-        }));
+            safety: Default::default(),
+            safety_reason: String::new(),
+        };
+        safety::rate(std::slice::from_mut(&mut a), self.protected);
+        let _ = self.tx.send(ScanEvent::Found(a));
     }
 
     fn lock_hits(&self) -> std::sync::MutexGuard<'_, HashSet<PathBuf>> {
@@ -243,9 +252,13 @@ impl<'a> Walker<'a> {
     }
 }
 
-/// Run every provider's [`Provider::list_global`] in parallel.
+/// Run every provider's [`Provider::list_global`] in parallel and rate the results
+/// ([`safety::rate`] with the `protected` globs).
 /// Returns all artifacts found plus the errors of providers that failed.
-pub fn list_global(providers: &[Box<dyn Provider>]) -> (Vec<Artifact>, Vec<Error>) {
+pub fn list_global(
+    providers: &[Box<dyn Provider>],
+    protected: &[String],
+) -> (Vec<Artifact>, Vec<Error>) {
     let results: Vec<_> = providers.par_iter().map(|p| p.list_global()).collect();
     let mut artifacts = Vec::new();
     let mut errors = Vec::new();
@@ -255,6 +268,7 @@ pub fn list_global(providers: &[Box<dyn Provider>]) -> (Vec<Artifact>, Vec<Error
             Err(e) => errors.push(e),
         }
     }
+    safety::rate(&mut artifacts, protected);
     (artifacts, errors)
 }
 
@@ -299,7 +313,15 @@ mod tests {
     fn run(roots: &[PathBuf], ignore: Vec<String>) -> (Vec<Artifact>, ScanSummary) {
         let providers: Vec<Box<dyn Provider>> = vec![Box::new(Node)];
         let (tx, rx) = mpsc::channel();
-        let summary = scan(roots, &providers, &ScanOpts { ignore }, &tx);
+        let summary = scan(
+            roots,
+            &providers,
+            &ScanOpts {
+                ignore,
+                ..Default::default()
+            },
+            &tx,
+        );
         drop(tx);
         let events: Vec<_> = rx.iter().collect();
         assert_eq!(events.last(), Some(&ScanEvent::Done(summary.clone())));

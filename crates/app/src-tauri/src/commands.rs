@@ -14,7 +14,7 @@ use vixist_core::cache::ScanCache;
 use vixist_core::clean::{self, CleanOpts, CleanPlan, CleanReport};
 use vixist_core::scan::{self, ScanEvent, ScanOpts};
 use vixist_core::settings::Settings;
-use vixist_core::{stale, Artifact};
+use vixist_core::{safety, stale, Artifact};
 
 pub const EVENT_FOUND: &str = "scan://found";
 pub const EVENT_PROGRESS: &str = "scan://progress";
@@ -42,6 +42,7 @@ pub fn start_scan(app: AppHandle, roots: Option<Vec<String>>) -> CmdResult<()> {
         let providers = vixist_providers::all();
         let opts = ScanOpts {
             ignore: settings.ignore,
+            protected_paths: settings.protected_paths.clone(),
         };
         let (tx, rx) = mpsc::channel();
         let mut found = Vec::new();
@@ -63,6 +64,8 @@ pub fn start_scan(app: AppHandle, roots: Option<Vec<String>>) -> CmdResult<()> {
                     ),
                     ScanEvent::Done(summary) => {
                         stale::mark_stale(&mut found, settings.stale_days);
+                        // Stale changes the rating.
+                        safety::rate(&mut found, &settings.protected_paths);
                         if let Err(e) = store_cache(roots, &found) {
                             eprintln!("vixist: could not save scan cache: {e}");
                         }
@@ -162,11 +165,20 @@ fn load_settings() -> CmdResult<Settings> {
         .unwrap_or_default())
 }
 
+/// The last scan, re-rated: rows cached before ratings existed or before a settings change.
 fn load_cache() -> CmdResult<Vec<Artifact>> {
-    match ScanCache::default_path() {
-        Some(p) if p.exists() => ScanCache::open(&p).and_then(|c| c.load()).map_err(err),
-        _ => Ok(Vec::new()),
-    }
+    let mut arts = match ScanCache::default_path() {
+        Some(p) if p.exists() => ScanCache::open(&p).and_then(|c| c.load()).map_err(err)?,
+        _ => Vec::new(),
+    };
+    safety::rate(&mut arts, &protected_paths());
+    Ok(arts)
+}
+
+fn protected_paths() -> Vec<String> {
+    load_settings()
+        .map(|s| s.protected_paths)
+        .unwrap_or_default()
 }
 
 fn store_cache(roots: &[PathBuf], arts: &[Artifact]) -> CmdResult<()> {
@@ -189,10 +201,11 @@ pub fn rescan_provider(id: &str) {
     let Some(p) = vixist_providers::all().into_iter().find(|p| p.id() == id) else {
         return;
     };
-    let fresh = p.list_global().unwrap_or_else(|e| {
+    let mut fresh = p.list_global().unwrap_or_else(|e| {
         eprintln!("vixist: {e}");
         Vec::new()
     });
+    safety::rate(&mut fresh, &protected_paths());
     if let Some(arts) = lock_global().as_mut() {
         arts.retain(|a| a.provider != id);
         arts.extend(fresh);
@@ -208,7 +221,7 @@ fn last_global() -> Vec<Artifact> {
 }
 
 fn global_artifacts() -> Vec<Artifact> {
-    let (arts, errors) = scan::list_global(&vixist_providers::all());
+    let (arts, errors) = scan::list_global(&vixist_providers::all(), &protected_paths());
     for e in errors {
         eprintln!("vixist: {e}");
     }
@@ -246,6 +259,8 @@ mod tests {
             size: 1,
             last_used: None,
             stale: false,
+            safety: Default::default(),
+            safety_reason: String::new(),
         }
     }
 
