@@ -110,3 +110,97 @@ export const onProgress = (cb: (p: ScanProgress) => void): Promise<UnlistenFn> =
   listen<ScanProgress>(EVENTS.progress, (e) => cb(e.payload));
 export const onDone = (cb: (s: ScanSummary) => void): Promise<UnlistenFn> =>
   listen<ScanSummary>(EVENTS.done, (e) => cb(e.payload));
+
+// ---------- Package management (M6) ----------
+// Local shim until #48 lands on main; names follow the issue. Types mirror vixist-core
+// package.rs and job.rs.
+
+export type OpKind = "install" | "uninstall" | "upgrade" | "purge";
+
+export interface PackageRef {
+  manager: string;
+  name: string;
+  version?: string | null;
+  cask?: boolean;
+}
+
+export interface ManagerInfo {
+  id: string;
+  display_name: string;
+  available: boolean;
+  /** Operations this manager supports. */
+  ops: OpKind[];
+  /** Chocolatey: operations run elevated through UAC. */
+  needs_elevation: boolean;
+}
+
+export interface InstalledPackage {
+  manager: string;
+  name: string;
+  version: string | null;
+  latest: string | null;
+  size: number;
+  path: string | null;
+}
+
+export interface Outdated {
+  name: string;
+  current: string;
+  latest: string;
+}
+
+export interface SearchHit {
+  name: string;
+  version: string | null;
+  description: string | null;
+}
+
+export interface Operation {
+  id: string;
+  op: OpKind;
+  package: PackageRef;
+}
+
+export type Stream = "stdout" | "stderr";
+export type Outcome = "succeeded" | "failed" | "cancelled" | "timed_out";
+
+export interface OpRecord {
+  id: string;
+  op: OpKind;
+  package: PackageRef;
+  command_line: string;
+  outcome: Outcome;
+  exit_code: number | null;
+  duration_ms: number;
+  /** Unix seconds. */
+  started_at: number;
+  error: string | null;
+}
+
+export interface OpLine {
+  id: string;
+  stream: Stream;
+  line: string;
+}
+
+export const OP_EVENTS = { started: "op://started", line: "op://line", done: "op://done" } as const;
+
+export const listManagers = () => invoke<ManagerInfo[]>("list_managers");
+export const listPackages = (manager: string) => invoke<InstalledPackage[]>("list_packages", { manager });
+export const listOutdated = (manager?: string) => invoke<Outdated[]>("list_outdated", { manager });
+export const searchPackages = (manager: string, query: string) =>
+  invoke<SearchHit[]>("search_packages", { manager, query });
+/** Exact command line `op` will run (display only). Fails with the reason when the name is
+ * invalid, the operation unsupported or the package protected. */
+export const previewOperation = (op: Operation) => invoke<string>("preview_operation", { op });
+/** Queue `op`; output streams through the op:// events, keyed by `op.id`. */
+export const runOperation = (op: Operation) => invoke<void>("run_operation", { op });
+export const cancelOperation = (id: string) => invoke<boolean>("cancel_operation", { id });
+export const operationHistory = () => invoke<OpRecord[]>("operation_history");
+
+export const onOpStarted = (cb: (id: string) => void): Promise<UnlistenFn> =>
+  listen<{ id: string }>(OP_EVENTS.started, (e) => cb(e.payload.id));
+export const onOpLine = (cb: (l: OpLine) => void): Promise<UnlistenFn> =>
+  listen<OpLine>(OP_EVENTS.line, (e) => cb(e.payload));
+export const onOpDone = (cb: (r: OpRecord) => void): Promise<UnlistenFn> =>
+  listen<OpRecord>(OP_EVENTS.done, (e) => cb(e.payload));
