@@ -216,7 +216,8 @@ mod tests {
             .record_dir(d, t, &[art("/p/a/node_modules", "/p/a")])
             .unwrap();
         assert!(cache.is_fresh(d, t).unwrap());
-        assert!(!cache.is_fresh(d, t + Duration::from_nanos(1)).unwrap());
+        // 1 µs, not 1 ns: Windows SystemTime has 100 ns resolution.
+        assert!(!cache.is_fresh(d, t + Duration::from_micros(1)).unwrap());
 
         // Re-recording replaces the dir's artifacts.
         cache.record_dir(d, t, &[]).unwrap();
@@ -228,22 +229,24 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut cache = ScanCache::open(&dir.path().join("c.sqlite")).unwrap();
         let t = UNIX_EPOCH + Duration::from_secs(5);
-        cache
-            .record_dir(Path::new("/p/a"), t, &[art("/p/a/node_modules", "/p/a")])
-            .unwrap();
-        cache.record_dir(Path::new("/p/a/sub"), t, &[]).unwrap();
-        cache
-            .record_dir(Path::new("/p/ab"), t, &[art("/p/ab/node_modules", "/p/ab")])
-            .unwrap();
+        // Native separators: invalidate matches the subtree by `path + MAIN_SEPARATOR`.
+        let root = dir.path().join("p");
+        let (a, sub, ab) = (root.join("a"), root.join("a").join("sub"), root.join("ab"));
+        let nm = |d: &Path| {
+            art(
+                &d.join("node_modules").to_string_lossy(),
+                &d.to_string_lossy(),
+            )
+        };
+        cache.record_dir(&a, t, &[nm(&a)]).unwrap();
+        cache.record_dir(&sub, t, &[]).unwrap();
+        cache.record_dir(&ab, t, &[nm(&ab)]).unwrap();
 
-        cache.invalidate(Path::new("/p/a")).unwrap();
-        assert!(!cache.is_fresh(Path::new("/p/a"), t).unwrap());
-        assert!(!cache.is_fresh(Path::new("/p/a/sub"), t).unwrap());
-        assert!(cache.is_fresh(Path::new("/p/ab"), t).unwrap());
-        assert_eq!(
-            cache.load().unwrap(),
-            vec![art("/p/ab/node_modules", "/p/ab")]
-        );
+        cache.invalidate(&a).unwrap();
+        assert!(!cache.is_fresh(&a, t).unwrap());
+        assert!(!cache.is_fresh(&sub, t).unwrap());
+        assert!(cache.is_fresh(&ab, t).unwrap());
+        assert_eq!(cache.load().unwrap(), vec![nm(&ab)]);
     }
 
     #[test]

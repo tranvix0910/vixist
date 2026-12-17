@@ -326,6 +326,11 @@ mod tests {
         }
     }
 
+    /// An absolute path on every OS (`/x/a` is not absolute on Windows). Never touched.
+    fn abs(rel: &str) -> PathBuf {
+        std::env::temp_dir().join("vixist-test-x").join(rel)
+    }
+
     fn opts(dry_run: bool, permanent: bool) -> CleanOpts {
         CleanOpts { dry_run, permanent }
     }
@@ -342,7 +347,7 @@ mod tests {
     #[test]
     fn plan_dedupes_and_sums() {
         let p = plan(
-            &[art("/x/a", 1), art("/x/b", 2), art("/x/a", 1)],
+            &[art(abs("a"), 1), art(abs("b"), 2), art(abs("a"), 1)],
             &opts(true, false),
         );
         assert_eq!(p.total_bytes, 3);
@@ -373,15 +378,15 @@ mod tests {
 
     #[test]
     fn plan_paths_refuses_unknown_paths() {
-        let known = [art("/x/a/node_modules", 5)];
+        let known = [art(abs("a/node_modules"), 5)];
         let p = plan_paths(
-            &["/x/a/node_modules".into(), "/x/a".into()],
+            &[abs("a/node_modules"), abs("a")],
             &known,
             &opts(true, false),
         );
         assert_eq!(p.items, known);
         assert_eq!(p.refused.len(), 1);
-        assert_eq!(p.refused[0].path, PathBuf::from("/x/a"));
+        assert_eq!(p.refused[0].path, abs("a"));
     }
 
     #[test]
