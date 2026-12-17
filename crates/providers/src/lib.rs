@@ -62,7 +62,7 @@ pub fn all() -> Vec<Box<dyn Provider>> {
 /// Every package manager compiled for this OS, installed or not (check `available()`).
 /// Add one line per manager.
 pub fn managers() -> Vec<Box<dyn PackageManager>> {
-    vec![]
+    vec![Box::new(pm_npm::NpmManager)]
 }
 
 #[cfg(test)]
