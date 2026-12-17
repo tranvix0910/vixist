@@ -186,13 +186,22 @@ mod tests {
     use super::*;
     use vixist_core::{ArtifactKind, Scope};
 
-    fn art(path: &str) -> Artifact {
+    /// An absolute path on every OS (`/p/x` is not absolute on Windows). Never touched.
+    fn abs(rel: &str) -> String {
+        std::env::temp_dir()
+            .join("vixist-test-p")
+            .join(rel)
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn art(rel: &str) -> Artifact {
         Artifact {
             provider: "npm".into(),
             name: "node_modules".into(),
             version: None,
-            path: PathBuf::from(path),
-            scope: Scope::Project(PathBuf::from("/p")),
+            path: PathBuf::from(abs(rel)),
+            scope: Scope::Project(PathBuf::from(abs(""))),
             kind: ArtifactKind::Dependencies,
             size: 1,
             last_used: None,
@@ -202,19 +211,20 @@ mod tests {
 
     #[test]
     fn clean_plan_refuses_unknown_paths() {
-        let known = vec![art("/p/node_modules"), art("/p/target")];
-        let paths = ["/p/target".into(), "/p/target".into(), "/etc".into()];
+        let known = vec![art("node_modules"), art("target")];
+        let paths = [abs("target"), abs("target"), abs("other")];
         let plan = clean_plan(&paths, &known, true, false);
-        assert_eq!(plan.items, vec![art("/p/target")]);
+        assert_eq!(plan.items, vec![art("target")]);
         assert_eq!(plan.refused.len(), 1);
-        assert_eq!(plan.refused[0].path, PathBuf::from("/etc"));
+        assert_eq!(plan.refused[0].path, PathBuf::from(abs("other")));
     }
 
     #[test]
     fn plan_contract_serializes_snake_case() {
-        let plan = clean::plan(&[art("/p/x")], &CleanOpts::default());
+        let plan = clean::plan(&[art("x")], &CleanOpts::default());
         let v = serde_json::to_value(plan).unwrap();
         assert_eq!(v["total_bytes"], 1);
         assert_eq!(v["items"][0]["kind"], "dependencies");
+        assert!(v["refused"].as_array().unwrap().is_empty());
     }
 }
