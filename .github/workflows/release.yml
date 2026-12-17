@@ -61,6 +61,7 @@ jobs:
   app:
     name: app (${{ matrix.os }})
     needs: create-release
+    if: always() && needs.create-release.result == 'success'
     strategy:
       fail-fast: false
       matrix:
@@ -160,6 +161,7 @@ jobs:
   cli:
     name: vx (${{ matrix.target }})
     needs: create-release
+    if: always() && needs.create-release.result == 'success'
     strategy:
       fail-fast: false
       matrix:
@@ -207,6 +209,7 @@ jobs:
 
   publish:
     needs: [create-release, app, cli]
+    if: always() && needs.create-release.result == 'success' && needs.app.result == 'success' && needs.cli.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Publish release
@@ -221,6 +224,7 @@ jobs:
 
   homebrew:
     needs: [create-release, publish]
+    if: always() && needs.publish.result == 'success'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
