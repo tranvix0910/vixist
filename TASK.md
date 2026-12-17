@@ -31,7 +31,7 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 - [ ] [#17](https://github.com/tranvix0910/vixist/issues/17) Add SQLite scan cache with incremental rescan
 - [x] [#18](https://github.com/tranvix0910/vixist/issues/18) Implement safe clean engine
 - [x] [#19](https://github.com/tranvix0910/vixist/issues/19) Add `vx list` and `vx clean` commands
-- [ ] [#20](https://github.com/tranvix0910/vixist/issues/20) Detect stale projects
+- [x] [#20](https://github.com/tranvix0910/vixist/issues/20) Detect stale projects
 
 ## M3: Desktop app
 
