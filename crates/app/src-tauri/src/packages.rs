@@ -12,7 +12,7 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter, State};
 use vixist_core::cache::ScanCache;
 use vixist_core::job::{self, JobEvent, JobRunner, OpRecord};
-use vixist_core::validate::validate_name;
+use vixist_core::validate::validate_query;
 use vixist_core::{
     CleanCommand, InstalledPackage, OpKind, Operation, Outdated, PackageManager, SearchHit,
 };
@@ -89,9 +89,9 @@ pub fn list_outdated(manager: Option<String>) -> CmdResult<Vec<ManagerOutdated>>
 pub fn search_packages(manager: String, query: String) -> CmdResult<Vec<SearchHit>> {
     let all = vixist_providers::managers();
     let m = find(&all, &manager)?;
-    // The query may end up as a CLI argument, so it follows the package name rules.
-    validate_name(m.id(), &query).map_err(err)?;
-    m.search(&query).map_err(err)
+    // Managers that pass the query to their CLI check it as a name in `search`.
+    validate_query(&query).map_err(err)?;
+    m.search(query.trim()).map_err(err)
 }
 
 /// Exact command line `op` will run. Errors with the reason when the name is invalid, the
@@ -108,7 +108,13 @@ pub fn run_operation(app: AppHandle, runner: State<'_, JobRunner>, op: Operation
     if op.id.is_empty() {
         return Err("operation id is empty".into());
     }
-    let cmd = build(&vixist_providers::managers(), &op)?;
+    let all = vixist_providers::managers();
+    let mut cmd = build(&all, &op)?;
+    if find(&all, &op.package.manager)?.needs_elevation(op.op) {
+        // The preview showed the manager command; this binary relaunches it through UAC.
+        let exe = std::env::current_exe().map_err(err)?;
+        cmd = crate::elevate::elevated_command(&exe, op.op, &op.package);
+    }
     let (tx, rx) = mpsc::channel();
     runner.submit(op, cmd, tx);
     std::thread::spawn(move || {

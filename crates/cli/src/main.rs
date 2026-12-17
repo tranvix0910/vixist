@@ -15,8 +15,6 @@ use vixist_core::{
     stale, Artifact, CleanCommand, OpKind, Operation, PackageManager, PackageRef, Provider,
 };
 
-// The launching half (spawn_elevated, tail) is for the app's job runner (#48), not vx itself.
-#[allow(dead_code)]
 mod elevate;
 
 #[derive(Parser)]
@@ -139,29 +137,14 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Internal: runs inside the elevated process started through UAC.
-    #[command(subcommand, hide = true)]
-    Op(OpCommand),
-}
-
-#[derive(Subcommand)]
-enum OpCommand {
-    /// Validate one package, run its manager command and log output to `--log`.
-    Run {
-        #[arg(long)]
-        manager: String,
-        #[arg(long, value_parser = parse_op)]
-        op: OpKind,
-        #[arg(long)]
-        name: String,
-        #[arg(long)]
-        version: Option<String>,
-        #[arg(long)]
-        log: PathBuf,
-    },
 }
 
 fn main() -> anyhow::Result<()> {
+    // `vx op elevate|run ...`: the UAC wrapper and the elevated process (see elevate.rs).
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = elevate::main(&args) {
+        std::process::exit(code);
+    }
     let cli = Cli::parse();
     match cli.command {
         Command::Scan {
@@ -299,7 +282,7 @@ fn main() -> anyhow::Result<()> {
         }
         Command::Outdated { manager, json } => {
             let all = vixist_providers::managers();
-            let rows = outdated(&pick_managers(&all, manager.as_deref())?);
+            let rows = outdated(&pick_managers(&all, manager.as_deref())?)?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&rows)?);
             } else {
@@ -332,7 +315,7 @@ fn main() -> anyhow::Result<()> {
                 None => {
                     debug_assert!(all);
                     let ms = vixist_providers::managers();
-                    let rows = outdated(&pick_managers(&ms, manager.as_deref())?);
+                    let rows = outdated(&pick_managers(&ms, manager.as_deref())?)?;
                     rows.iter()
                         .map(|r| {
                             let p = PackageRef {
@@ -359,9 +342,9 @@ fn main() -> anyhow::Result<()> {
         } => {
             let all = vixist_providers::managers();
             let m = find_manager(&all, &manager)?;
-            // The query may become a CLI argument, so it follows the package name rules.
-            vixist_core::validate::validate_name(m.id(), &query)?;
-            let hits = m.search(&query)?;
+            // Managers that pass the query to their CLI check it as a name in `search`.
+            vixist_core::validate::validate_query(&query)?;
+            let hits = m.search(query.trim())?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&hits)?);
             } else {
@@ -373,35 +356,20 @@ fn main() -> anyhow::Result<()> {
                 eprintln!("{} results", hits.len());
             }
         }
-        Command::Op(OpCommand::Run {
-            manager,
-            op,
-            name,
-            version,
-            log,
-        }) => {
-            let pkg = PackageRef {
-                manager,
-                name,
-                version,
-                cask: false,
-            };
-            let status = op_run(op, &pkg, &log);
-            if let Some(e) = status.error {
-                bail!(e);
-            }
-        }
     }
     Ok(())
 }
 
-/// Parse `<manager>:<name>[@version]`. A leading `@` belongs to npm scoped names.
+/// Parse `<manager>:<name>[@version]`. A leading `@` belongs to npm scoped names. Homebrew
+/// has no version pinning, and its `@` is part of versioned formulae (`openssl@3`).
 fn parse_spec(s: &str) -> Result<PackageRef, String> {
     let (manager, rest) = s
         .split_once(':')
         .ok_or_else(|| format!("expected <manager>:<name>[@version], got {s:?}"))?;
     let (name, version) = match rest.rfind('@') {
-        Some(i) if i > 0 => (&rest[..i], Some(rest[i + 1..].to_string())),
+        Some(i) if i > 0 && !matches!(manager, "brew" | "homebrew") => {
+            (&rest[..i], Some(rest[i + 1..].to_string()))
+        }
         _ => (rest, None),
     };
     let pkg = PackageRef {
@@ -446,8 +414,9 @@ fn pick_managers<'a>(
     })
 }
 
-/// Outdated packages of `picked`, queried in parallel. A failing manager only warns.
-fn outdated(picked: &[&dyn PackageManager]) -> Vec<serde_json::Value> {
+/// Outdated packages of `picked`, queried in parallel. With several managers a failing one
+/// only warns; a single picked manager's failure is the result, so scripts see it.
+fn outdated(picked: &[&dyn PackageManager]) -> anyhow::Result<Vec<serde_json::Value>> {
     let results: Vec<_> = std::thread::scope(|s| {
         let hs: Vec<_> = picked
             .iter()
@@ -461,11 +430,12 @@ fn outdated(picked: &[&dyn PackageManager]) -> Vec<serde_json::Value> {
             Ok(Ok(list)) => rows.extend(list.into_iter().map(|o| {
                 serde_json::json!({"manager": id, "name": o.name, "current": o.current, "latest": o.latest})
             })),
+            Ok(Err(e)) if picked.len() == 1 => bail!("{id}: {e}"),
             Ok(Err(e)) => eprintln!("warning: {id}: {e}"),
             Err(_) => eprintln!("warning: {id}: outdated check panicked"),
         }
     }
-    rows
+    Ok(rows)
 }
 
 /// Validated command for `op` on `pkg`; refuses unsupported ops and protected packages.
@@ -518,9 +488,32 @@ fn run_ops(ops: Vec<(OpKind, PackageRef)>, yes: bool) -> anyhow::Result<()> {
         eprintln!("aborted");
         return Ok(());
     }
-    let runner = JobRunner::default();
+    let runner = std::sync::Arc::new(JobRunner::default());
+    let interrupted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    {
+        // The job runs in its own process group, so Ctrl-C reaches only vx: cancel the job
+        // (kills its tree) and let run_one record the Cancelled outcome.
+        let (runner, interrupted) = (runner.clone(), interrupted.clone());
+        ctrlc::set_handler(move || {
+            interrupted.store(true, std::sync::atomic::Ordering::SeqCst);
+            runner.active().iter().for_each(|id| {
+                runner.cancel(id);
+            });
+        })
+        .context("installing the Ctrl-C handler")?;
+    }
     let mut code = 0;
-    for (i, (op, package, cmd, _)) in planned.into_iter().enumerate() {
+    for (i, (op, package, cmd, elevate)) in planned.into_iter().enumerate() {
+        if interrupted.load(std::sync::atomic::Ordering::SeqCst) {
+            code = 130;
+            break;
+        }
+        // The preview shows the manager command; the runner starts it through UAC.
+        let cmd = if elevate {
+            elevate::elevated_command(&std::env::current_exe()?, op, &package)
+        } else {
+            cmd
+        };
         let op = Operation {
             id: format!("cli-{}-{i}", std::process::id()),
             op,
@@ -589,31 +582,6 @@ fn store_record(rec: &OpRecord) {
         .and_then(|p| Ok(job::record(&ScanCache::open(&p)?, rec)?));
     if let Err(e) = res {
         eprintln!("warning: could not save operation history: {e:#}");
-    }
-}
-
-fn parse_op(s: &str) -> Result<OpKind, String> {
-    serde_json::from_value(serde_json::Value::String(s.into()))
-        .map_err(|_| "expected install, uninstall, upgrade or purge".into())
-}
-
-/// Body of `vx op run`: build the command from the validated package (never from a passed
-/// command line), run it and log everything to `log` for the unelevated side to tail.
-fn op_run(op: OpKind, pkg: &PackageRef, log: &std::path::Path) -> elevate::Status {
-    let managers = vixist_providers::managers();
-    let cmd = managers
-        .iter()
-        .find(|m| m.id() == pkg.manager)
-        .ok_or_else(|| format!("unknown package manager {:?}", pkg.manager))
-        .and_then(|m| m.command(op, pkg).map_err(|e| e.to_string()));
-    match cmd {
-        Ok(cmd) => elevate::run_logged(
-            &cmd.program,
-            &cmd.args,
-            log,
-            vixist_core::job::JobRunner::DEFAULT_TIMEOUT,
-        ),
-        Err(e) => elevate::log_refused(log, e),
     }
 }
 
@@ -856,24 +824,6 @@ mod tests {
     }
 
     #[test]
-    fn op_run_refuses_unknown_manager_and_bad_names() {
-        assert!(parse_op("purge").is_ok() && parse_op("rm").is_err());
-        let dir = tempfile::tempdir().unwrap();
-        let log = dir.path().join("op.log");
-        let pkg = PackageRef {
-            manager: "vixist-none".into(),
-            name: "x".into(),
-            version: None,
-            cask: false,
-        };
-        let st = op_run(OpKind::Install, &pkg, &log);
-        assert!(st.error.unwrap().contains("unknown package manager"));
-        assert!(std::fs::read_to_string(&log)
-            .unwrap()
-            .contains(elevate::STATUS_KEY));
-    }
-
-    #[test]
     fn cli_definition_is_valid() {
         use clap::CommandFactory;
         super::Cli::command().debug_assert();
@@ -984,6 +934,8 @@ mod tests {
         let p = parse_spec("npm:@types/node").unwrap();
         assert_eq!((p.name.as_str(), p.version), ("@types/node", None));
         assert_eq!(parse_spec("brew:hello").unwrap().name, "hello");
+        let p = parse_spec("brew:openssl@3").unwrap();
+        assert_eq!((p.name.as_str(), p.version), ("openssl@3", None));
         for bad in [
             "hello",
             "npm:",
@@ -1022,7 +974,7 @@ mod tests {
         assert!(build(&all, OpKind::Upgrade, &fake).is_ok());
         assert!(build(&all, OpKind::Purge, &pkg).is_err());
         assert!(build(&all, OpKind::Install, &parse_spec("nope:x").unwrap()).is_err());
-        let rows = outdated(&pick_managers(&all, None).unwrap());
+        let rows = outdated(&pick_managers(&all, None).unwrap()).unwrap();
         assert_eq!(
             rows,
             [serde_json::json!({"manager": "fake", "name": "a", "current": "1", "latest": "2"})]

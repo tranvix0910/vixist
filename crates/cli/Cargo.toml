@@ -11,6 +11,8 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+# Ctrl-C cancels a running package job (its process group never sees the terminal's SIGINT).
+ctrlc = "3"
 serde_json.workspace = true
 vixist-core.workspace = true
 vixist-providers.workspace = true
