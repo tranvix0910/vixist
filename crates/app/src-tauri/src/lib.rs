@@ -45,6 +45,7 @@ pub fn run() {
             commands::start_scan,
             commands::list_global,
             commands::get_cached,
+            commands::get_cached_global,
             commands::plan_clean,
             commands::execute_clean,
             commands::get_settings,

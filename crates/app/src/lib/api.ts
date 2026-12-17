@@ -106,6 +106,9 @@ export const EVENTS = {
 export const startScan = (roots?: string[]) => invoke<void>("start_scan", { roots });
 export const listGlobal = () => invoke<Artifact[]>("list_global");
 export const getCached = () => invoke<Artifact[]>("get_cached");
+/** The last stored global listing; `listed_at` is unix seconds. */
+export const getCachedGlobal = () =>
+  invoke<{ artifacts: Artifact[]; listed_at: number } | null>("get_cached_global");
 export const planClean = (paths: string[], permanent: boolean) =>
   invoke<CleanPlan>("plan_clean", { paths, permanent });
 export const executeClean = (paths: string[], permanent: boolean) =>

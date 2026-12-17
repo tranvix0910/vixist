@@ -7,6 +7,9 @@
 //!
 //! A third table, `operations`, holds the package operation history of [`crate::job`].
 //! It is user data, so a schema rebuild keeps it.
+//!
+//! `global_listing` keeps the last global packages and caches listing, so the app can show it
+//! at launch while a fresh listing runs.
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -70,7 +73,12 @@ impl ScanCache {
                  started_at INTEGER NOT NULL,
                  json TEXT NOT NULL
              );
-             CREATE INDEX IF NOT EXISTS operations_started ON operations (started_at);",
+             CREATE INDEX IF NOT EXISTS operations_started ON operations (started_at);
+             CREATE TABLE IF NOT EXISTS global_listing (
+                 id INTEGER PRIMARY KEY CHECK (id = 0),
+                 listed_at INTEGER NOT NULL,
+                 json TEXT NOT NULL
+             );",
         )?;
         Ok(Self {
             path: path.to_path_buf(),
@@ -163,6 +171,33 @@ impl ScanCache {
         Ok(tx.commit()?)
     }
 
+    /// Replace the stored global listing, stamped with the current time.
+    pub fn store_global(&mut self, artifacts: &[Artifact]) -> Result<()> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        self.conn.execute(
+            "INSERT OR REPLACE INTO global_listing (id, listed_at, json) VALUES (0, ?1, ?2)",
+            params![now, serde_json::to_string(artifacts)?],
+        )?;
+        Ok(())
+    }
+
+    /// The last stored global listing and when it was listed (unix seconds), if any.
+    pub fn load_global(&self) -> Result<Option<(Vec<Artifact>, u64)>> {
+        let row: Option<(i64, String)> = self
+            .conn
+            .query_row(
+                "SELECT listed_at, json FROM global_listing WHERE id = 0",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        row.map(|(at, json)| Ok((serde_json::from_str(&json)?, at as u64)))
+            .transpose()
+    }
+
     /// Forget `path` and everything below it (dirs and artifacts), e.g. after a clean.
     pub fn invalidate(&mut self, path: &Path) -> Result<()> {
         let tx = self.conn.transaction()?;
@@ -230,6 +265,31 @@ mod tests {
         let cache = ScanCache::open(&db).unwrap();
         assert_eq!(cache.load().unwrap(), items);
         assert_eq!(cache.artifacts_in(Path::new("/p/a")).unwrap(), items[..1]);
+    }
+
+    #[test]
+    fn global_listing_roundtrips_apart_from_scan_results() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("c.sqlite");
+        let mut g = art("/home/.npm/_cacache", "/");
+        g.scope = Scope::Cache;
+        {
+            let mut cache = ScanCache::open(&db).unwrap();
+            assert!(cache.load_global().unwrap().is_none());
+            cache
+                .store(&[], &[art("/p/a/node_modules", "/p/a")])
+                .unwrap();
+            cache.store_global(std::slice::from_ref(&g)).unwrap();
+            cache.store_global(std::slice::from_ref(&g)).unwrap();
+        }
+        let cache = ScanCache::open(&db).unwrap();
+        let (arts, at) = cache.load_global().unwrap().unwrap();
+        assert_eq!(arts, vec![g]);
+        assert!(at > 1_700_000_000);
+        assert_eq!(
+            cache.load().unwrap(),
+            vec![art("/p/a/node_modules", "/p/a")]
+        );
     }
 
     #[test]

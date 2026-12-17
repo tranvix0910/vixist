@@ -4,6 +4,7 @@
   import Search from "@lucide/svelte/icons/search";
   import ShieldCheck from "@lucide/svelte/icons/shield-check";
   import type { Artifact, ArtifactKind, Safety } from "../lib/api";
+  import { since } from "../lib/format";
   import { atLeast } from "../lib/group";
   import { providerStyle } from "../lib/providers";
   import { store } from "../lib/store.svelte";
@@ -79,6 +80,14 @@
     );
     return atLeast(out, f.minSize);
   });
+  const isGlobal = $derived(title === "Global & caches");
+  const loading = $derived(isGlobal ? store.loadingGlobal : store.loading);
+  const subtitle = $derived.by(() => {
+    if (!isGlobal) return undefined;
+    const at = store.globalAt == null ? "" : `last updated ${since(store.globalAt)}`;
+    if (store.loadingGlobal) return at ? `Updating…, ${at}` : "Updating…";
+    return at ? at[0].toUpperCase() + at.slice(1) : undefined;
+  });
   const safeShown = $derived(shown.filter((a) => a.safety === "safe"));
 
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -130,7 +139,7 @@
   }
 </script>
 
-<Page {title} scroll={false}>
+<Page {title} {subtitle} scroll={false}>
   {#snippet tools()}
     <label class="search">
       <Search size={14} />
@@ -171,7 +180,12 @@
       {#if filtered}<span class="dot" aria-hidden="true"></span>{/if}
     </button>
   {/snippet}
-  <ArtifactTable items={shown} total={items.length} byProject={f.byProject && title === "Projects"} />
+  <ArtifactTable
+    items={shown}
+    total={items.length}
+    byProject={f.byProject && title === "Projects"}
+    loading={loading ? (isGlobal ? "Listing global packages and caches…" : "Loading…") : undefined}
+  />
 </Page>
 
 {#if menu}

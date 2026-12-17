@@ -184,6 +184,8 @@ export async function invoke(cmd: string, args: Record<string, unknown> = {}): P
       return globals;
     case "get_cached":
       return cached;
+    case "get_cached_global":
+      return params.get("noglobal") ? null : { artifacts: globals, listed_at: now - 3 * 3600 };
     case "plan_clean":
       return plan(args.paths as string[], args.permanent as boolean);
     case "execute_clean": {

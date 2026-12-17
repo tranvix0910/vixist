@@ -21,6 +21,15 @@ export function ago(unix: number | null): string {
   return `${Math.floor(days / 365)}y ago`;
 }
 
+/** Short relative time for recent events: "just now", "5 min ago", "3 h ago", else ago(). */
+export function since(unix: number): string {
+  const s = Date.now() / 1000 - unix;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return ago(unix);
+}
+
 export const scopeLabel = { global: "Global", cache: "Cache", project: "Project" } as const;
 
 export function sumBy(items: Artifact[], key: (a: Artifact) => string): [string, number][] {

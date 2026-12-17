@@ -32,6 +32,8 @@ class Store {
   loading = $state(true);
   /** True while list_global runs; it can take many seconds. */
   loadingGlobal = $state(false);
+  /** When the shown global list was listed (unix seconds); null until one is known. */
+  globalAt = $state<number | null>(null);
 
   /** Package managers from list_managers; null until loaded. */
   managers = $state.raw<ManagerInfo[] | null>(null);
@@ -89,10 +91,16 @@ class Store {
     ]);
     // Independent loads: the global listing can take many seconds, and a settings
     // failure must not hide the artifact lists.
+    // Show the stored global listing first while a fresh one runs in the background.
     const global = this.#loadGlobal();
     await Promise.all([
       this.#try(async () => (this.settings = await api.getSettings())),
       this.#try(async () => (this.projects = await api.getCached())),
+      this.#try(async () => {
+        const c = await api.getCachedGlobal();
+        // The refresh may already have finished; never overwrite fresh rows with old ones.
+        if (c && this.globalAt == null) [this.global, this.globalAt] = [c.artifacts, c.listed_at];
+      }),
     ]);
     this.loading = false;
     await global;
@@ -101,7 +109,10 @@ class Store {
   async #loadGlobal() {
     this.loadingGlobal = true;
     try {
-      await this.#try(async () => (this.global = await api.listGlobal()));
+      await this.#try(async () => {
+        this.global = await api.listGlobal();
+        this.globalAt = Math.floor(Date.now() / 1000);
+      });
     } finally {
       this.loadingGlobal = false;
     }

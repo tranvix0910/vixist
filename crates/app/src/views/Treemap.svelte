@@ -2,6 +2,7 @@
   import { hierarchy, treemap, treemapSquarify, type HierarchyRectangularNode } from "d3-hierarchy";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import X from "@lucide/svelte/icons/x";
   import type { Artifact } from "../lib/api";
   import { revealPath } from "../lib/api";
@@ -146,7 +147,12 @@
           </g>
         {/each}
       </svg>
-      {#if !cells.length}
+      {#if !cells.length && !store.all.length && (store.loading || store.loadingGlobal)}
+        <div class="empty" role="status" aria-live="polite">
+          <LoaderCircle size={20} class="spin" />
+          <p class="secondary">Listing global packages and caches…</p>
+        </div>
+      {:else if !cells.length}
         <div class="empty">
           <p>Nothing to show</p>
           <p class="secondary">Run a scan first.</p>

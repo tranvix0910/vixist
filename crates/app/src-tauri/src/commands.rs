@@ -79,12 +79,34 @@ pub fn start_scan(app: AppHandle, roots: Option<Vec<String>>) -> CmdResult<()> {
 }
 
 /// Global packages and caches from every provider, listed in parallel.
-/// The result is kept for `plan_clean` and `execute_clean`.
+/// The result is kept for `plan_clean` and `execute_clean` and stored in the scan cache.
 #[tauri::command(async)]
 pub fn list_global() -> Vec<Artifact> {
     let arts = global_artifacts();
-    *lock_global() = Some(arts.clone());
+    set_global(arts.clone());
     arts
+}
+
+/// The last stored global listing, shown at launch while `list_global` runs.
+#[derive(serde::Serialize)]
+pub struct CachedGlobal {
+    artifacts: Vec<Artifact>,
+    /// Unix seconds.
+    listed_at: u64,
+}
+
+#[tauri::command(async)]
+pub fn get_cached_global() -> CmdResult<Option<CachedGlobal>> {
+    let Some(p) = ScanCache::default_path().filter(|p| p.exists()) else {
+        return Ok(None);
+    };
+    let cache = ScanCache::open(&p).map_err(err)?;
+    Ok(
+        cached_global(&cache)?.map(|(artifacts, listed_at)| CachedGlobal {
+            artifacts,
+            listed_at,
+        }),
+    )
 }
 
 /// Artifacts from the last scan stored in the scan cache.
@@ -206,18 +228,49 @@ pub fn rescan_provider(id: &str) {
         Vec::new()
     });
     safety::rate(&mut fresh, &protected_paths());
-    if let Some(arts) = lock_global().as_mut() {
-        arts.retain(|a| a.provider != id);
-        arts.extend(fresh);
-    }
+    let mut arts = last_global();
+    arts.retain(|a| a.provider != id);
+    arts.extend(fresh);
+    set_global(arts);
 }
 
-/// The last global listing, listing now if there was none yet.
+/// Keep `arts` as the last global listing, in memory and in the scan cache.
+fn set_global(arts: Vec<Artifact>) {
+    let stored = ScanCache::default_path()
+        .ok_or_else(|| "no data directory".to_string())
+        .and_then(|p| ScanCache::open(&p).map_err(err))
+        .and_then(|mut c| c.store_global(&arts).map_err(err));
+    if let Err(e) = stored {
+        eprintln!("vixist: could not save global listing: {e}");
+    }
+    *lock_global() = Some(arts);
+}
+
+/// The stored global listing, re-rated for the current settings.
+fn cached_global(cache: &ScanCache) -> CmdResult<Option<(Vec<Artifact>, u64)>> {
+    let mut row = cache.load_global().map_err(err)?;
+    if let Some((arts, _)) = row.as_mut() {
+        safety::rate(arts, &protected_paths());
+    }
+    Ok(row)
+}
+
+/// The last global listing: this run's, else the stored one, else listed now.
 fn last_global() -> Vec<Artifact> {
     if let Some(arts) = lock_global().clone() {
         return arts;
     }
-    list_global()
+    let stored = ScanCache::default_path()
+        .filter(|p| p.exists())
+        .and_then(|p| ScanCache::open(&p).ok())
+        .and_then(|c| cached_global(&c).ok().flatten());
+    match stored {
+        Some((arts, _)) => {
+            *lock_global() = Some(arts.clone());
+            arts
+        }
+        None => list_global(),
+    }
 }
 
 fn global_artifacts() -> Vec<Artifact> {
@@ -272,6 +325,26 @@ mod tests {
         assert_eq!(plan.items, vec![art("target")]);
         assert_eq!(plan.refused.len(), 1);
         assert_eq!(plan.refused[0].path, PathBuf::from(abs("other")));
+    }
+
+    #[test]
+    fn clean_plan_accepts_path_known_only_from_cached_global() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("c.sqlite");
+        let mut g = art("npm-cache");
+        g.scope = Scope::Cache;
+        ScanCache::open(&db)
+            .unwrap()
+            .store_global(std::slice::from_ref(&g))
+            .unwrap();
+        // A fresh process: nothing in memory, only the stored listing.
+        let (known, _) = cached_global(&ScanCache::open(&db).unwrap())
+            .unwrap()
+            .unwrap();
+        let plan = clean_plan(&[abs("npm-cache"), abs("other")], &known, true, false);
+        assert_eq!(plan.items.len(), 1);
+        assert_eq!(plan.items[0].path, g.path);
+        assert_eq!(plan.refused.len(), 1);
     }
 
     #[test]

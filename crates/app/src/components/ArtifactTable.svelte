@@ -13,6 +13,7 @@
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import FolderCode from "@lucide/svelte/icons/folder-code";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Trash from "@lucide/svelte/icons/trash";
   import type { Artifact } from "../lib/api";
   import { revealPath } from "../lib/api";
@@ -27,7 +28,14 @@
     items,
     total = items.length,
     byProject = false,
-  }: { items: Artifact[]; total?: number; byProject?: boolean } = $props();
+    loading,
+  }: {
+    items: Artifact[];
+    total?: number;
+    byProject?: boolean;
+    /** Shown instead of the empty state while the list is still loading. */
+    loading?: string;
+  } = $props();
 
   const ROW = 28;
   const cols: { key: SortKey; label: string }[] = [
@@ -362,7 +370,12 @@
         </div>
       {/each}
     </div>
-    {#if !rows.length}
+    {#if !rows.length && !total && loading}
+      <div class="empty" role="status" aria-live="polite">
+        <LoaderCircle size={20} class="spin" />
+        <p class="secondary">{loading}</p>
+      </div>
+    {:else if !rows.length}
       <div class="empty">
         <p>{total ? "No matching items" : "Nothing here yet"}</p>
         <p class="secondary">{total ? "Try a different search or filter." : "Run a scan to fill this list."}</p>

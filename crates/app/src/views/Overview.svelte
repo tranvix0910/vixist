@@ -5,7 +5,7 @@
   import ScanSearch from "@lucide/svelte/icons/scan-search";
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import { store } from "../lib/store.svelte";
-  import { bytes, sumBy } from "../lib/format";
+  import { bytes, since, sumBy } from "../lib/format";
   import { providerStyle } from "../lib/providers";
   import Page from "../components/Page.svelte";
   import ProviderIcon from "../components/ProviderIcon.svelte";
@@ -68,7 +68,9 @@
           <p class="total num">{bytes(total)}</p>
           <p class="muted">
             {store.all.length.toLocaleString()} items across {byProvider.length} providers{store.loadingGlobal
-              ? ", loading global packages and caches..."
+              ? store.globalAt == null
+                ? ", listing global packages and caches…"
+                : `, updating global packages and caches (last updated ${since(store.globalAt)})…`
               : ""}
           </p>
         </div>
