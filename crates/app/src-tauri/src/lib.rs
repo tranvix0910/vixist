@@ -100,6 +100,8 @@ async fn update(app: tauri::AppHandle) -> tauri_plugin_updater::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    // tool_path only runs on macOS; the fixture PATH uses `:`.
+    #[cfg(unix)]
     #[test]
     fn tool_path_appends_existing_bin_dirs_once() {
         let home = tempfile::tempdir().unwrap();
