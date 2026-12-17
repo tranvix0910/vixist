@@ -61,3 +61,37 @@ When `TAURI_SIGNING_PRIVATE_KEY` is set, the workflow turns on `bundle.createUpd
 - With the placeholder `pubkey`, the check runs but signature verification fails, so nothing gets installed. Local builds work normally.
 
 To test an update end to end: install release N, publish release N+1 with the updater key set, then start the installed app N. It should restart as N+1.
+
+### macOS signing and notarization
+
+Signing needs an Apple Developer Program membership and a **Developer ID Application** certificate.
+
+| Secret | Value |
+|---|---|
+| `APPLE_CERTIFICATE` | Base64 of the exported `.p12` certificate |
+| `APPLE_CERTIFICATE_PASSWORD` | Password set when exporting the `.p12` |
+| `APPLE_SIGNING_IDENTITY` | Certificate name, e.g. `Developer ID Application: Your Name (TEAMID)` |
+| `APPLE_ID` | Apple ID email used for notarization |
+| `APPLE_PASSWORD` | App-specific password for that Apple ID (not the account password) |
+| `APPLE_TEAM_ID` | 10-character Team ID |
+
+How to create them:
+
+1. In [Certificates, IDs & Profiles](https://developer.apple.com/account/resources/certificates/list), create a **Developer ID Application** certificate from a CSR made with Keychain Access (**Certificate Assistant > Request a Certificate From a Certificate Authority**). Download it and double-click it to install.
+2. In Keychain Access, under **My Certificates**, right-click the certificate and choose **Export** as `.p12` with a password. That password is `APPLE_CERTIFICATE_PASSWORD`.
+3. Base64-encode the file and paste the output into `APPLE_CERTIFICATE`:
+   ```bash
+   base64 -i certificate.p12 | pbcopy
+   ```
+4. Get `APPLE_SIGNING_IDENTITY` from `security find-identity -v -p codesigning` (the quoted name).
+5. Create an app-specific password at [account.apple.com](https://account.apple.com) under **Sign-In and Security > App-Specific Passwords** and use it for `APPLE_PASSWORD`.
+6. `APPLE_TEAM_ID` is shown under **Membership details** at [developer.apple.com/account](https://developer.apple.com/account).
+
+With all six set, tauri-action imports the certificate into a temporary keychain, signs the app with the hardened runtime, notarizes it with `notarytool` and staples the ticket. If any is missing, the DMG is built unsigned and Gatekeeper warns on first launch (right-click > **Open** to run it anyway).
+
+Check a downloaded build:
+
+```bash
+spctl -a -vvv -t install Vixist_*.dmg
+xcrun stapler validate Vixist_*.dmg
+```
