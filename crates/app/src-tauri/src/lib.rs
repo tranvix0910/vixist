@@ -1,6 +1,7 @@
 //! Vixist desktop app: Tauri shell over vixist-core.
 
 mod commands;
+mod packages;
 
 const PLACEHOLDER_PUBKEY: &str = "REPLACE_WITH_TAURI_UPDATER_PUBLIC_KEY";
 
@@ -10,6 +11,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(vixist_core::job::JobRunner::default())
         .setup(|app| {
             // Release builds only: dev builds have no signed update to compare against.
             // Skipped until a real updater key replaces the placeholder (docs/RELEASING.md).
@@ -34,6 +36,14 @@ pub fn run() {
             commands::save_settings,
             commands::check_full_disk_access,
             commands::reveal_path,
+            packages::list_managers,
+            packages::list_packages,
+            packages::list_outdated,
+            packages::search_packages,
+            packages::preview_operation,
+            packages::run_operation,
+            packages::cancel_operation,
+            packages::operation_history,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
