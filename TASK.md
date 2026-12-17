@@ -19,7 +19,7 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 - [ ] [#8](https://github.com/tranvix0910/vixist/issues/8) Add Terraform project detection
 - [ ] [#9](https://github.com/tranvix0910/vixist/issues/9) Add Rust project detection
 - [ ] [#10](https://github.com/tranvix0910/vixist/issues/10) Add Python project detection
-- [ ] [#11](https://github.com/tranvix0910/vixist/issues/11) Add `vx scan` command
+- [x] [#11](https://github.com/tranvix0910/vixist/issues/11) Add `vx scan` command
 
 ## M2: Global providers + cache
 
