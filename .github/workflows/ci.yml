@@ -52,5 +52,9 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+      # Prints the time to size 50k files (debug build, so it reuses the test build).
+      - name: Sizing benchmark
+        run: cargo test -p vixist-core --lib -- --ignored --nocapture bench_dir_size_50k_files
+
       - name: Check app
         run: cargo check -p vixist-app

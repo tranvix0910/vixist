@@ -16,8 +16,9 @@ serde_json.workspace = true
 thiserror.workspace = true
 trash.workspace = true
 
+# Directory listing by handle in `size::win`. 0.61 is already in the lockfile.
 [target.'cfg(windows)'.dependencies]
-winapi-util.workspace = true
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
 tempfile.workspace = true

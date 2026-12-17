@@ -4673,7 +4673,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "trash",
- "winapi-util",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

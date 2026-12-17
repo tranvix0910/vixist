@@ -25,7 +25,6 @@ rustix = { version = "1", default-features = false, features = ["std", "process"
 thiserror = "2"
 trash = "5"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
-winapi-util = "0.1"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
