@@ -1,11 +1,13 @@
 //! `vx`: the Vixist command line interface.
 
-use std::io::{self, IsTerminal};
+use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 use std::sync::mpsc;
 
 use anyhow::{bail, Context};
 use clap::{Parser, Subcommand};
+use vixist_core::cache::ScanCache;
+use vixist_core::clean::{self, CleanOpts};
 use vixist_core::scan::{self, ScanEvent, ScanOpts, ScanSummary};
 use vixist_core::settings::Settings;
 use vixist_core::{stale, Artifact, Provider};
@@ -40,23 +42,40 @@ enum Command {
         #[arg(long)]
         stale_days: Option<u64>,
     },
-    /// List global packages and package manager caches.
+    /// List artifacts from the last scan, or global packages and caches with --global.
     List {
+        /// List global packages and package manager caches (live, not cached).
+        #[arg(long)]
+        global: bool,
         #[arg(long)]
         json: bool,
         #[arg(long = "provider")]
         providers: Vec<String>,
     },
     /// Clean artifacts (moves to Trash unless --permanent).
+    ///
+    /// Candidates are the last scan results plus global packages and caches.
+    /// Selectors combine: every given selector must match.
+    #[command(group = clap::ArgGroup::new("selection").required(true).multiple(true))]
     Clean {
         /// Artifact paths to remove. Must be paths Vixist detected.
+        #[arg(group = "selection")]
         paths: Vec<PathBuf>,
+        /// Select project artifacts unused for more than this many days.
+        #[arg(long, value_name = "DAYS", group = "selection")]
+        stale: Option<u64>,
+        /// Select artifacts from these provider ids.
+        #[arg(long = "provider", group = "selection")]
+        providers: Vec<String>,
         /// Show what would be removed without removing anything.
         #[arg(long)]
         dry_run: bool,
         /// Delete permanently instead of moving to Trash.
         #[arg(long)]
         permanent: bool,
+        /// Do not ask for confirmation.
+        #[arg(long, short)]
+        yes: bool,
     },
 }
 
@@ -85,6 +104,7 @@ fn main() -> anyhow::Result<()> {
             };
             let (mut found, summary) = run_scan(&roots, &providers, &opts);
             stale::mark_stale(&mut found, stale_days.unwrap_or(settings.stale_days));
+            save_cache(&found);
             found.retain(|a| a.size >= min_size.unwrap_or(0));
             print_artifacts(&mut found, json)?;
             eprintln!(
@@ -96,10 +116,155 @@ fn main() -> anyhow::Result<()> {
                 summary.errors
             );
         }
-        Command::List { .. } => eprintln!("vx list: not implemented yet"),
-        Command::Clean { .. } => eprintln!("vx clean: not implemented yet"),
+        Command::List {
+            global,
+            json,
+            providers,
+        } => {
+            let picked = pick_providers(&providers)?;
+            let mut arts = if global {
+                list_global(&picked)
+            } else {
+                load_cache()?
+            };
+            arts.retain(|a| picked.iter().any(|p| p.id() == a.provider));
+            print_artifacts(&mut arts, json)?;
+            let total: u64 = arts.iter().map(|a| a.size).sum();
+            eprintln!("{} artifacts, {}", arts.len(), human_size(total));
+        }
+        Command::Clean {
+            paths,
+            stale,
+            providers,
+            dry_run,
+            permanent,
+            yes,
+        } => {
+            let picked = pick_providers(&providers)?;
+            let cached = load_cache()?;
+            let mut known = cached.clone();
+            known.extend(list_global(&picked));
+            let paths = paths
+                .iter()
+                .map(std::path::absolute)
+                .collect::<io::Result<Vec<_>>>()?;
+            let selected = select(known, &paths, &providers, stale)?;
+            if selected.is_empty() {
+                eprintln!("nothing to clean");
+                return Ok(());
+            }
+            let plan = clean::plan(&selected, &CleanOpts { dry_run, permanent });
+            print_artifacts(&mut plan.items.clone(), false)?;
+            let action = if permanent {
+                "Permanently delete"
+            } else {
+                "Move to Trash"
+            };
+            let summary = format!(
+                "{} {} items ({})",
+                action,
+                plan.items.len(),
+                human_size(plan.total_bytes)
+            );
+            if dry_run {
+                eprintln!("dry run: would {}", summary.to_lowercase());
+                return Ok(());
+            }
+            if !yes && !confirm(&format!("{summary}?"))? {
+                eprintln!("aborted");
+                return Ok(());
+            }
+            let report = clean::execute(&plan);
+            for f in &report.failed {
+                eprintln!("failed: {}: {}", f.path.display(), f.error);
+            }
+            eprintln!(
+                "cleaned {} items, freed {}",
+                report.cleaned.len(),
+                human_size(report.freed_bytes)
+            );
+            let left: Vec<_> = cached
+                .into_iter()
+                .filter(|a| !report.cleaned.contains(&a.path))
+                .collect();
+            save_cache(&left);
+            if !report.failed.is_empty() {
+                bail!("{} items could not be cleaned", report.failed.len());
+            }
+        }
     }
     Ok(())
+}
+
+fn list_global(providers: &[Box<dyn Provider>]) -> Vec<Artifact> {
+    let (arts, errors) = scan::list_global(providers);
+    for e in errors {
+        eprintln!("warning: {e}");
+    }
+    arts
+}
+
+fn load_cache() -> anyhow::Result<Vec<Artifact>> {
+    let Some(p) = ScanCache::default_path() else {
+        return Ok(Vec::new());
+    };
+    if !p.exists() {
+        return Ok(Vec::new());
+    }
+    let cache = ScanCache::open(&p).with_context(|| format!("opening {}", p.display()))?;
+    Ok(cache.load()?)
+}
+
+/// Replace the cached scan results. A failure only warns: the scan output is already printed.
+fn save_cache(arts: &[Artifact]) {
+    let res = ScanCache::default_path()
+        .ok_or_else(|| anyhow::anyhow!("no data directory"))
+        .and_then(|p| Ok(ScanCache::open(&p)?.store(arts)?));
+    if let Err(e) = res {
+        eprintln!("warning: could not save scan cache: {e:#}");
+    }
+}
+
+/// Narrow `known` artifacts by every given selector. Unknown `paths` are an error so a
+/// typo never silently cleans something else.
+fn select(
+    mut known: Vec<Artifact>,
+    paths: &[PathBuf],
+    providers: &[String],
+    stale_days: Option<u64>,
+) -> anyhow::Result<Vec<Artifact>> {
+    let mut seen = std::collections::HashSet::new();
+    known.retain(|a| seen.insert(a.path.clone()));
+    if let Some(p) = paths.iter().find(|p| !known.iter().any(|a| &a.path == *p)) {
+        bail!(
+            "{} is not a known artifact; run `vx scan` on its project first",
+            p.display()
+        );
+    }
+    if !paths.is_empty() {
+        known.retain(|a| paths.contains(&a.path));
+    }
+    if !providers.is_empty() {
+        known.retain(|a| providers.contains(&a.provider));
+    }
+    if let Some(days) = stale_days {
+        known.iter_mut().for_each(|a| a.stale = false);
+        stale::mark_stale(&mut known, days);
+        known.retain(|a| a.stale);
+    }
+    Ok(known)
+}
+
+/// Ask a yes/no question on stderr. Refuses when stdin is not a terminal (use --yes).
+fn confirm(question: &str) -> anyhow::Result<bool> {
+    if !io::stdin().is_terminal() {
+        bail!("refusing to clean without confirmation; pass --yes");
+    }
+    eprint!("{question} [y/N] ");
+    io::stderr().flush()?;
+    let mut line = String::new();
+    io::stdin().lock().read_line(&mut line)?;
+    Ok(matches!(line.trim(), "y" | "Y" | "yes"))
 }
 
 fn load_settings() -> anyhow::Result<Settings> {
@@ -287,6 +452,34 @@ mod tests {
         assert!(lines[0].starts_with("  SIZE  PROVIDER"));
         assert!(lines[1].starts_with("4.0 KB  cargo"));
         assert!(lines[2].contains("stale") && lines[2].ends_with("/a"));
+    }
+
+    #[test]
+    fn select_narrows_by_every_selector() {
+        let known = vec![
+            art("/p/node_modules", "npm", 1),
+            art("/p/target", "cargo", 2),
+            art("/p/target", "cargo", 2),
+        ];
+        let paths = |v: &[&str]| v.iter().map(PathBuf::from).collect::<Vec<_>>();
+        let pick = |p: &[&str], prov: &[&str]| {
+            let prov: Vec<String> = prov.iter().map(|s| s.to_string()).collect();
+            select(known.clone(), &paths(p), &prov, None).map(|v| v.len())
+        };
+        assert_eq!(pick(&[], &[]).unwrap(), 2, "duplicates collapse");
+        assert_eq!(pick(&["/p/target"], &[]).unwrap(), 1);
+        assert_eq!(pick(&[], &["npm"]).unwrap(), 1);
+        assert_eq!(pick(&["/p/target"], &["npm"]).unwrap(), 0);
+        assert!(pick(&["/elsewhere"], &[]).is_err());
+    }
+
+    #[test]
+    fn clean_requires_a_selection() {
+        use clap::Parser;
+        assert!(Cli::try_parse_from(["vx", "clean"]).is_err());
+        assert!(Cli::try_parse_from(["vx", "clean", "--dry-run"]).is_err());
+        assert!(Cli::try_parse_from(["vx", "clean", "--stale", "30"]).is_ok());
+        assert!(Cli::try_parse_from(["vx", "clean", "/x", "--yes"]).is_ok());
     }
 
     #[test]
