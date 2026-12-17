@@ -57,5 +57,5 @@ cd crates/app && npm run tauri dev
 
 - Every task in `TASK.md` has a matching GitHub issue (`#N`).
 - When a task is done, tick it in `TASK.md` and commit right away using Conventional Commits, with `Closes #N` or `Refs #N`.
-  - Example: `feat(core): add Provider trait and Artifact model (Closes #3)`
+  - Example: `feat(core): add Provider trait and Artifact model (Closes #4)`
 - One commit per task. Do not bundle several tasks into one commit.

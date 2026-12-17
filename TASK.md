@@ -1,0 +1,62 @@
+# Tasks
+
+Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](docs/PLAN.md) for the full plan.
+
+**Workflow:** when a task is done, tick it here and commit in the same commit as the work, using Conventional Commits with `Closes #N`. One commit per task.
+
+## M0: Foundation
+
+- [ ] [#1](https://github.com/tranvix0910/vixist/issues/1) Set up Cargo workspace
+- [ ] [#2](https://github.com/tranvix0910/vixist/issues/2) Add rustfmt and clippy config
+- [ ] [#3](https://github.com/tranvix0910/vixist/issues/3) Set up GitHub Actions CI for macOS and Windows
+- [ ] [#4](https://github.com/tranvix0910/vixist/issues/4) Define core domain model and Provider trait
+
+## M1: Core scanner + CLI
+
+- [ ] [#5](https://github.com/tranvix0910/vixist/issues/5) Implement parallel directory walker
+- [ ] [#6](https://github.com/tranvix0910/vixist/issues/6) Implement on-disk size calculation with hardlink dedup
+- [ ] [#7](https://github.com/tranvix0910/vixist/issues/7) Add npm / pnpm / yarn / bun project detection
+- [ ] [#8](https://github.com/tranvix0910/vixist/issues/8) Add Terraform project detection
+- [ ] [#9](https://github.com/tranvix0910/vixist/issues/9) Add Rust project detection
+- [ ] [#10](https://github.com/tranvix0910/vixist/issues/10) Add Python project detection
+- [ ] [#11](https://github.com/tranvix0910/vixist/issues/11) Add `vx scan` command
+
+## M2: Global providers + cache
+
+- [ ] [#12](https://github.com/tranvix0910/vixist/issues/12) Add npm global packages and cache provider
+- [ ] [#13](https://github.com/tranvix0910/vixist/issues/13) Add pnpm, yarn and bun store/cache providers
+- [ ] [#14](https://github.com/tranvix0910/vixist/issues/14) Add Terraform plugin cache provider
+- [ ] [#15](https://github.com/tranvix0910/vixist/issues/15) Add Cargo and rustup provider
+- [ ] [#16](https://github.com/tranvix0910/vixist/issues/16) Add pip and uv cache provider
+- [ ] [#17](https://github.com/tranvix0910/vixist/issues/17) Add SQLite scan cache with incremental rescan
+- [ ] [#18](https://github.com/tranvix0910/vixist/issues/18) Implement safe clean engine
+- [ ] [#19](https://github.com/tranvix0910/vixist/issues/19) Add `vx list` and `vx clean` commands
+- [ ] [#20](https://github.com/tranvix0910/vixist/issues/20) Detect stale projects
+
+## M3: Desktop app
+
+- [ ] [#21](https://github.com/tranvix0910/vixist/issues/21) Scaffold Tauri 2 app with Svelte + TypeScript
+- [ ] [#22](https://github.com/tranvix0910/vixist/issues/22) Expose core through Tauri commands and events
+- [ ] [#23](https://github.com/tranvix0910/vixist/issues/23) Build overview dashboard
+- [ ] [#24](https://github.com/tranvix0910/vixist/issues/24) Build provider and project list views
+- [ ] [#25](https://github.com/tranvix0910/vixist/issues/25) Add disk usage treemap
+- [ ] [#26](https://github.com/tranvix0910/vixist/issues/26) Build clean flow
+- [ ] [#27](https://github.com/tranvix0910/vixist/issues/27) Add settings screen
+- [ ] [#34](https://github.com/tranvix0910/vixist/issues/34) Handle macOS Full Disk Access
+
+## M4: More ecosystems
+
+- [ ] [#35](https://github.com/tranvix0910/vixist/issues/35) Add Homebrew provider
+- [ ] [#36](https://github.com/tranvix0910/vixist/issues/36) Add winget, scoop and Chocolatey providers
+- [ ] [#28](https://github.com/tranvix0910/vixist/issues/28) Add Docker provider
+- [ ] [#29](https://github.com/tranvix0910/vixist/issues/29) Add Go module cache provider
+- [ ] [#30](https://github.com/tranvix0910/vixist/issues/30) Add Java provider (Maven and Gradle)
+- [ ] [#37](https://github.com/tranvix0910/vixist/issues/37) Add Xcode and CocoaPods provider
+
+## M5: Release
+
+- [ ] [#31](https://github.com/tranvix0910/vixist/issues/31) Design app icon and branding
+- [ ] [#38](https://github.com/tranvix0910/vixist/issues/38) Set up macOS signing and notarization
+- [ ] [#39](https://github.com/tranvix0910/vixist/issues/39) Set up Windows code signing and MSI
+- [ ] [#32](https://github.com/tranvix0910/vixist/issues/32) Set up release pipeline and auto-update
+- [ ] [#33](https://github.com/tranvix0910/vixist/issues/33) Write user docs and contributing guide
