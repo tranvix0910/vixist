@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.0](https://github.com/tranvix0910/vixist/compare/v0.1.0...v0.1.0) (2026-12-17)
+
+
+### Features
+
+* **providers:** add Chocolatey package management with UAC elevation (Closes [#45](https://github.com/tranvix0910/vixist/issues/45)) ([2489ac8](https://github.com/tranvix0910/vixist/commit/2489ac89552531a4a504eaf672b02de537fe942b))
+* **providers:** add winget and scoop package management (Closes [#46](https://github.com/tranvix0910/vixist/issues/46)) ([ed3a03b](https://github.com/tranvix0910/vixist/commit/ed3a03b0c12e5669faffd319392c4f66db199ca4))
+
+
+### Bug fixes
+
+* **cli:** print plain values in vx outdated ([28079e2](https://github.com/tranvix0910/vixist/commit/28079e209105390eba5049fb7df066ec81c24eb6)), closes [#51](https://github.com/tranvix0910/vixist/issues/51)
+* **core:** silence unused bundle-id leftover keys on Windows ([e6175e7](https://github.com/tranvix0910/vixist/commit/e6175e75d394659192b3757b00005061b96d832e))
+* integrate pm-ui with the package Tauri commands ([6427c3a](https://github.com/tranvix0910/vixist/commit/6427c3a83491ea24484fd0f099b737ec876124ec))
+
 ## 0.1.0 (2026-12-17)
 
 
