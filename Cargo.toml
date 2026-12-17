@@ -6,11 +6,24 @@ members = ["crates/core", "crates/providers", "crates/cli"]
 version = "0.1.0"
 edition = "2021"
 repository = "https://github.com/tranvix0910/vixist"
-rust-version = "1.85"
 
 [workspace.dependencies]
 vixist-core = { path = "crates/core" }
 vixist-providers = { path = "crates/providers" }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+dirs = "7"
+filesize = "0.2"
+jwalk = "0.9"
+rayon = "1"
+remove_dir_all = "1"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+trash = "5"
+winapi-util = "0.1"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -20,3 +33,8 @@ unused_must_use = "deny"
 dbg_macro = "warn"
 todo = "warn"
 unimplemented = "warn"
+
+# Dependencies are declared up front so parallel work does not conflict on manifests.
+[workspace.lints.cargo]
+unused_dependencies = "allow"
+unused_workspace_dependencies = "allow"
