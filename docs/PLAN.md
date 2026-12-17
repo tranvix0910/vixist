@@ -11,7 +11,7 @@ Targets: app bundle under 15 MB, idle memory under 80 MB, a full scan of a typic
 
 ## Non-goals (for v1)
 
-- Installing or upgrading packages. Vixist inspects and cleans; it does not replace npm, brew or winget.
+- Package management (install, uninstall, upgrade) is not in v1. It arrives in M6, always through each manager's own CLI; Vixist never edits package-manager files itself.
 - Linux support. The design should not block it, but it is not tested or shipped in v1.
 - Dependency vulnerability auditing.
 
@@ -112,6 +112,46 @@ pub trait Provider: Send + Sync {
 - Windows: code signing to avoid SmartScreen warnings; MSI installer.
 - macOS: Developer ID signing and notarization; DMG installer.
 
+## M6: Package management
+
+Install, uninstall, upgrade, purge and search global packages by calling each package manager's own CLI.
+
+### PackageManager trait
+
+A separate trait from the read-only `Provider` (`crates/core/src/package.rs`). Each manager says which operations it supports, validates a `PackageRef`, builds the exact `CleanCommand` for an operation, and lists installed packages, outdated packages and search hits. `protected()` returns a reason when a package must not be removed. All types are serde so the app and `--json` share them.
+
+### Job runner
+
+`crates/core/src/job.rs` runs one `CleanCommand` per job without a shell. One job runs per manager at a time and the rest wait in a queue. stdout and stderr lines stream through a channel, cancel kills the whole process tree, and every job has a timeout. When a job ends, the affected provider is rescanned and the operation is recorded (manager, op, package, command line, exit code, duration, timestamp) in an `operations` table in the SQLite cache.
+
+### Safety rules
+
+- No shell: always `Command::new(program).args(..)`, never `sh -c` or `cmd /c` with joined strings.
+- Every package name passes the per-manager validator in `crates/core/src/validate.rs` before a command is built. Names starting with `-`, spaces, quotes and shell metacharacters are rejected.
+- Never run `sudo` and refuse to run as root. On npm `EACCES`, suggest changing the npm prefix instead.
+- Every operation is previewed as the exact command line before it runs; the CLI asks for confirmation unless `--yes`.
+- Protected packages (npm, corepack, the manager itself, brew formulae other installed formulae depend on) cannot be removed.
+- Chocolatey needs admin: Vixist relaunches `vx op run <id>` through UAC (`ShellExecuteExW` with verb `runas`) and tails a log file for progress.
+- Leftover app data after uninstall is only offered as candidates the user ticks one by one, and it goes to the Trash, never permanent delete.
+
+### Commands per manager
+
+| Manager | List | Outdated | Install | Uninstall | Upgrade | Purge | Search |
+|---|---|---|---|---|---|---|---|
+| npm | npm provider (global root) | `npm outdated -g --json` | `npm i -g pkg[@ver]` | `npm uninstall -g pkg` | `npm update -g pkg` | | registry.npmjs.org search API |
+| pnpm | `pnpm ls -g --json` | `pnpm outdated -g` | `pnpm add -g pkg` | `pnpm remove -g pkg` | `pnpm update -g pkg` | | |
+| yarn (classic) | `yarn global list` | | `yarn global add pkg` | `yarn global remove pkg` | `yarn global upgrade pkg` | | |
+| bun | `bun pm ls -g` | | `bun add -g pkg` | `bun remove -g pkg` | `bun add -g pkg@latest` | | |
+| Homebrew | `brew info --json=v2 --installed` | `brew outdated --json=v2` | `brew install [--cask] pkg` | `brew uninstall [--cask] pkg` | `brew upgrade [--cask] pkg` | `brew uninstall --cask --zap pkg` | formulae.brew.sh JSON API, cached |
+| Chocolatey | `choco list -r` | `choco outdated -r` | `choco install -y pkg` | `choco uninstall -y pkg` | `choco upgrade -y pkg` | | `choco search -r` |
+| winget | `winget list` | `winget upgrade` | `winget install --id X -e --accept-source-agreements --accept-package-agreements` | `winget uninstall --id X` | `winget upgrade --id X -e` | | `winget search` |
+| scoop | `scoop list` | `scoop status` | `scoop install pkg` | `scoop uninstall pkg` | `scoop update pkg` | `scoop uninstall -p pkg` | `scoop search` |
+| cargo | `cargo install --list` | | `cargo install pkg` | `cargo uninstall pkg` | `cargo install pkg` | | `cargo search` |
+| uv tool | `uv tool list` | | `uv tool install pkg` | `uv tool uninstall pkg` | `uv tool upgrade pkg` | | |
+| pipx | `pipx list --json` | | `pipx install pkg` | `pipx uninstall pkg` | `pipx upgrade pkg` | | |
+
+Managers that are not installed are skipped. Text output (winget, choco, scoop) is parsed by functions that are tested on every OS with fixture output.
+
 ## Milestones
 
 | Milestone | Scope | Exit criteria |
@@ -122,6 +162,7 @@ pub trait Provider: Send + Sync {
 | **M3: Desktop app** | Tauri 2 shell, overview, provider list, project list, treemap, clean flow, settings | All CLI features usable from the app |
 | **M4: More ecosystems** | Homebrew, winget, scoop, Docker, Go, Java, Xcode | Each provider has tests with fixture directories |
 | **M5: Release** | Icons, signing, notarization, installers, auto-update, docs | Signed DMG and MSI published on GitHub Releases |
+| **M6: Package management** | `PackageManager` trait, job runner, name validation, npm / brew / choco / winget / scoop / pnpm / yarn / bun / cargo / uv / pipx, app Packages view, `vx install` and friends | Install and uninstall of a tiny package works end to end from the CLI and the app on macOS; Windows managers compile and pass parser tests in CI |
 
 ## Risks
 

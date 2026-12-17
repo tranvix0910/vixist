@@ -11,7 +11,7 @@ Guidance for Claude Code when working in this repository.
 - Detailed plan: [docs/PLAN.md](docs/PLAN.md)
 - Task tracking: [TASK.md](TASK.md), each task maps to a GitHub issue
 
-**Current state:** workspace, CLI skeleton, Tauri shell and release pipeline exist; core scanning and providers are in progress (see TASK.md).
+**Current state:** M0 to M4 are done: scanner, providers, SQLite cache, safe clean, the `vx` CLI and the redesigned desktop app. M5 release automation (release-please, updater key, Homebrew tap) is in place. M6 package management (install, uninstall, upgrade through each manager's CLI) is in progress (see TASK.md).
 
 ## Planned layout
 

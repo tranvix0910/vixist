@@ -60,3 +60,19 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 - [ ] [#39](https://github.com/tranvix0910/vixist/issues/39) Set up Windows code signing and MSI
 - [ ] [#32](https://github.com/tranvix0910/vixist/issues/32) Set up release pipeline and auto-update
 - [x] [#33](https://github.com/tranvix0910/vixist/issues/33) Write user docs and contributing guide
+
+## M6: Package management
+
+- [ ] [#40](https://github.com/tranvix0910/vixist/issues/40) PackageManager trait and operation model
+- [ ] [#41](https://github.com/tranvix0910/vixist/issues/41) Operation job runner with streaming output and history
+- [ ] [#42](https://github.com/tranvix0910/vixist/issues/42) Package name validation and protected packages
+- [ ] [#43](https://github.com/tranvix0910/vixist/issues/43) npm global package management
+- [ ] [#44](https://github.com/tranvix0910/vixist/issues/44) Homebrew package management
+- [ ] [#45](https://github.com/tranvix0910/vixist/issues/45) Chocolatey package management with UAC elevation
+- [ ] [#46](https://github.com/tranvix0910/vixist/issues/46) winget and scoop package management
+- [ ] [#47](https://github.com/tranvix0910/vixist/issues/47) pnpm, yarn, bun, cargo, uv and pipx management
+- [ ] [#48](https://github.com/tranvix0910/vixist/issues/48) Tauri commands for package operations
+- [ ] [#49](https://github.com/tranvix0910/vixist/issues/49) Packages view: installed, updates and discover
+- [ ] [#50](https://github.com/tranvix0910/vixist/issues/50) Activity panel with live log and history
+- [ ] [#51](https://github.com/tranvix0910/vixist/issues/51) `vx install`, `vx uninstall`, `vx outdated`, `vx upgrade` commands
+- [ ] [#52](https://github.com/tranvix0910/vixist/issues/52) Leftover app data cleanup after uninstall
