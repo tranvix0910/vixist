@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use vixist_core::size::dir_size;
 use vixist_core::{Artifact, ArtifactKind, CleanCommand, Provider, Result, Scope};
 
-use crate::util::{env_path, home_join};
+use crate::util::{env_path, home_join, subdirs};
 
 pub struct Homebrew;
 
@@ -92,16 +92,21 @@ fn list(prefix: Option<&Path>, cache: Option<&Path>) -> Vec<Artifact> {
 
 /// `<root>/<name>/<version>` entries, newest version reported.
 fn packages(root: &Path) -> Vec<Artifact> {
-    subdirs(root)
-        .into_iter()
+    visible(root)
         .map(|(name, path)| {
-            let version = subdirs(&path)
-                .into_iter()
+            let version = visible(&path)
                 .map(|(v, _)| v)
                 .max_by_key(|v| version_key(v));
             artifact(name, version, path, Scope::Global, ArtifactKind::Package)
         })
         .collect()
+}
+
+/// Subdirs without Homebrew's hidden metadata dirs (`.metadata`).
+fn visible(dir: &Path) -> impl Iterator<Item = (String, PathBuf)> {
+    subdirs(dir)
+        .into_iter()
+        .filter(|(n, _)| !n.starts_with('.'))
 }
 
 /// Numeric parts compare as numbers, so `2.10.1` > `2.9.0`; `1.7_1` > `1.7`.
@@ -110,21 +115,6 @@ fn version_key(v: &str) -> Vec<u64> {
         .filter(|s| !s.is_empty())
         .map(|s| s.parse().unwrap_or(u64::MAX))
         .collect()
-}
-
-/// Real (non-symlink), non-hidden subdirectories of `dir`, sorted by name.
-fn subdirs(dir: &Path) -> Vec<(String, PathBuf)> {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut out: Vec<_> = rd
-        .flatten()
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
-        .filter(|(n, _)| !n.starts_with('.'))
-        .collect();
-    out.sort();
-    out
 }
 
 fn artifact(

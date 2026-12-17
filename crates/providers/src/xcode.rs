@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use vixist_core::size::dir_size;
 use vixist_core::{Artifact, ArtifactKind, CleanCommand, Provider, Result, Scope};
 
-use crate::util::home_join;
+use crate::util::{home_join, subdirs};
 
 pub struct Xcode;
 
@@ -103,20 +103,6 @@ fn list(lib: &Path) -> Vec<Artifact> {
             out.push(artifact(name, None, path, scope, kind));
         }
     }
-    out
-}
-
-/// Real (non-symlink) subdirectories of `dir`, sorted by name.
-fn subdirs(dir: &Path) -> Vec<(String, PathBuf)> {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut out: Vec<_> = rd
-        .flatten()
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
-        .collect();
-    out.sort();
     out
 }
 
