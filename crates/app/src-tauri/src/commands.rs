@@ -183,6 +183,22 @@ fn lock_global() -> std::sync::MutexGuard<'static, Option<Vec<Artifact>>> {
     GLOBAL.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Relist one provider's global artifacts after a package operation and swap them into the
+/// last global listing, so `plan_clean` never sees removed packages.
+pub fn rescan_provider(id: &str) {
+    let Some(p) = vixist_providers::all().into_iter().find(|p| p.id() == id) else {
+        return;
+    };
+    let fresh = p.list_global().unwrap_or_else(|e| {
+        eprintln!("vixist: {e}");
+        Vec::new()
+    });
+    if let Some(arts) = lock_global().as_mut() {
+        arts.retain(|a| a.provider != id);
+        arts.extend(fresh);
+    }
+}
+
 /// The last global listing, listing now if there was none yet.
 fn last_global() -> Vec<Artifact> {
     if let Some(arts) = lock_global().clone() {

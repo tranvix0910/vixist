@@ -112,8 +112,7 @@ export const onDone = (cb: (s: ScanSummary) => void): Promise<UnlistenFn> =>
   listen<ScanSummary>(EVENTS.done, (e) => cb(e.payload));
 
 // ---------- Package management (M6) ----------
-// Local shim until #48 lands on main; names follow the issue. Types mirror vixist-core
-// package.rs and job.rs.
+// Mirrors src-tauri/src/packages.rs and vixist-core package.rs and job.rs.
 
 export type OpKind = "install" | "uninstall" | "upgrade" | "purge";
 
@@ -143,7 +142,9 @@ export interface InstalledPackage {
   path: string | null;
 }
 
+/** One row of list_outdated. */
 export interface Outdated {
+  manager: string;
   name: string;
   current: string;
   latest: string;

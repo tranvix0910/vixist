@@ -1,24 +1,23 @@
 //! Package operation commands (M6). Mirrored in `src/lib/api.ts`.
 //!
-//! Events emitted by `run_operation`: `op://line` (`{id, stream, text}`) and `op://done`
-//! (`{id, exit_code, duration_ms, cancelled, timed_out, error}`).
+//! Events emitted by `run_operation`: `op://started` (`{id}`), `op://line`
+//! (`{id, stream, line}`) and `op://done` (an [`OpRecord`]).
 //!
 //! Every name is validated here, through `PackageManager::command`, before anything runs.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, State};
 use vixist_core::cache::ScanCache;
-use vixist_core::job::{self, JobEvent, JobRunner, OpRecord, Outcome};
+use vixist_core::job::{self, JobEvent, JobRunner, OpRecord};
 use vixist_core::validate::validate_name;
 use vixist_core::{
-    CleanCommand, InstalledPackage, OpKind, Operation, Outdated, PackageManager, PackageRef,
-    SearchHit,
+    CleanCommand, InstalledPackage, OpKind, Operation, Outdated, PackageManager, SearchHit,
 };
 
+pub const EVENT_STARTED: &str = "op://started";
 pub const EVENT_LINE: &str = "op://line";
 pub const EVENT_DONE: &str = "op://done";
 
@@ -36,22 +35,9 @@ pub struct ManagerInfo {
     id: &'static str,
     display_name: &'static str,
     available: bool,
-    supports: Vec<OpKind>,
-}
-
-/// An operation the frontend asks for; the backend assigns the id.
-#[derive(Debug, Clone, Deserialize)]
-pub struct OpRequest {
-    op: OpKind,
-    package: PackageRef,
-}
-
-#[derive(Debug, PartialEq, Serialize)]
-pub struct Preview {
-    /// Exact command that will run. Empty when `protected_reason` is set.
-    command_line: String,
+    ops: Vec<OpKind>,
+    /// True when any operation runs elevated (Chocolatey).
     needs_elevation: bool,
-    protected_reason: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -65,11 +51,15 @@ pub struct ManagerOutdated {
 pub fn list_managers() -> Vec<ManagerInfo> {
     vixist_providers::managers()
         .iter()
-        .map(|m| ManagerInfo {
-            id: m.id(),
-            display_name: m.display_name(),
-            available: m.available(),
-            supports: ALL_OPS.into_iter().filter(|&op| m.supports(op)).collect(),
+        .map(|m| {
+            let ops: Vec<_> = ALL_OPS.into_iter().filter(|&op| m.supports(op)).collect();
+            ManagerInfo {
+                id: m.id(),
+                display_name: m.display_name(),
+                available: m.available(),
+                needs_elevation: ops.iter().any(|&op| m.needs_elevation(op)),
+                ops,
+            }
         })
         .collect()
 }
@@ -104,49 +94,43 @@ pub fn search_packages(manager: String, query: String) -> CmdResult<Vec<SearchHi
     m.search(&query).map_err(err)
 }
 
+/// Exact command line `op` will run. Errors with the reason when the name is invalid, the
+/// operation unsupported or the package protected.
 #[tauri::command]
-pub fn preview_operation(op: OpRequest) -> CmdResult<Preview> {
-    preview(&vixist_providers::managers(), &op)
+pub fn preview_operation(op: Operation) -> CmdResult<String> {
+    build(&vixist_providers::managers(), &op).map(|c| job::command_line(&c))
 }
 
-/// Queue `op` and return its id; output streams through the `op://` events.
+/// Queue `op` under its own id; output streams through the `op://` events. When the job
+/// ends it is recorded in history and the matching provider's global listing is rescanned.
 #[tauri::command]
-pub fn run_operation(
-    app: AppHandle,
-    runner: State<'_, JobRunner>,
-    op: OpRequest,
-) -> CmdResult<String> {
+pub fn run_operation(app: AppHandle, runner: State<'_, JobRunner>, op: Operation) -> CmdResult<()> {
+    if op.id.is_empty() {
+        return Err("operation id is empty".into());
+    }
     let cmd = build(&vixist_providers::managers(), &op)?;
-    let id = next_id();
     let (tx, rx) = mpsc::channel();
-    runner.submit(
-        Operation {
-            id: id.clone(),
-            op: op.op,
-            package: op.package,
-        },
-        cmd,
-        tx,
-    );
+    runner.submit(op, cmd, tx);
     std::thread::spawn(move || {
         // Emit errors only mean the window is gone; keep draining until Done.
         for ev in rx {
             let _ = match ev {
-                JobEvent::Started { .. } => Ok(()),
+                JobEvent::Started { id } => app.emit(EVENT_STARTED, json!({ "id": id })),
                 JobEvent::Line { id, stream, line } => app.emit(
                     EVENT_LINE,
-                    json!({ "id": id, "stream": stream, "text": line }),
+                    json!({ "id": id, "stream": stream, "line": line }),
                 ),
                 JobEvent::Done(rec) => {
                     if let Err(e) = store(&rec) {
                         eprintln!("vixist: could not record operation {}: {e}", rec.id);
                     }
-                    app.emit(EVENT_DONE, done_payload(&rec))
+                    crate::commands::rescan_provider(provider_id(&rec.package.manager));
+                    app.emit(EVENT_DONE, &rec)
                 }
             };
         }
     });
-    Ok(id)
+    Ok(())
 }
 
 #[tauri::command]
@@ -166,6 +150,16 @@ pub fn operation_history() -> CmdResult<Vec<OpRecord>> {
     }
 }
 
+/// Provider (scan side) whose global listing a manager's operations change.
+fn provider_id(manager: &str) -> &str {
+    match manager {
+        "brew" => "homebrew",
+        "choco" => "chocolatey",
+        "uv" | "pipx" => "python",
+        m => m,
+    }
+}
+
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
@@ -179,7 +173,7 @@ fn find<'a>(all: &'a [Box<dyn PackageManager>], id: &str) -> CmdResult<&'a dyn P
 
 /// Validated command for `req`. Errors on unknown or missing managers, unsupported
 /// operations, invalid names and protected packages.
-fn build(all: &[Box<dyn PackageManager>], req: &OpRequest) -> CmdResult<CleanCommand> {
+fn build(all: &[Box<dyn PackageManager>], req: &Operation) -> CmdResult<CleanCommand> {
     let m = find(all, &req.package.manager)?;
     if !m.available() {
         return Err(format!("{} is not installed", m.display_name()));
@@ -191,30 +185,10 @@ fn build(all: &[Box<dyn PackageManager>], req: &OpRequest) -> CmdResult<CleanCom
     m.validate(&req.package).map_err(err)?;
     if matches!(req.op, OpKind::Uninstall | OpKind::Purge) {
         if let Some(reason) = m.protected(&req.package) {
-            return Err(reason);
+            return Err(format!("refused: {reason}"));
         }
     }
     m.command(req.op, &req.package).map_err(err)
-}
-
-fn preview(all: &[Box<dyn PackageManager>], req: &OpRequest) -> CmdResult<Preview> {
-    let m = find(all, &req.package.manager)?;
-    let needs_elevation = m.needs_elevation(req.op);
-    m.validate(&req.package).map_err(err)?;
-    if matches!(req.op, OpKind::Uninstall | OpKind::Purge) {
-        if let Some(reason) = m.protected(&req.package) {
-            return Ok(Preview {
-                command_line: String::new(),
-                needs_elevation,
-                protected_reason: Some(reason),
-            });
-        }
-    }
-    Ok(Preview {
-        command_line: job::command_line(&build(all, req)?),
-        needs_elevation,
-        protected_reason: None,
-    })
 }
 
 fn outdated(picked: &[&dyn PackageManager]) -> CmdResult<Vec<ManagerOutdated>> {
@@ -242,25 +216,6 @@ fn outdated(picked: &[&dyn PackageManager]) -> CmdResult<Vec<ManagerOutdated>> {
     })
 }
 
-fn next_id() -> String {
-    static N: AtomicU64 = AtomicU64::new(0);
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    format!("op-{secs}-{}", N.fetch_add(1, Ordering::Relaxed))
-}
-
-fn done_payload(rec: &OpRecord) -> serde_json::Value {
-    json!({
-        "id": rec.id,
-        "exit_code": rec.exit_code,
-        "duration_ms": rec.duration_ms,
-        "cancelled": rec.outcome == Outcome::Cancelled,
-        "timed_out": rec.outcome == Outcome::TimedOut,
-        "error": rec.error,
-    })
-}
-
 fn store(rec: &OpRecord) -> vixist_core::Result<()> {
     let Some(p) = ScanCache::default_path() else {
         return Ok(());
@@ -271,6 +226,7 @@ fn store(rec: &OpRecord) -> vixist_core::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vixist_core::PackageRef;
 
     struct Fake;
     impl PackageManager for Fake {
@@ -311,8 +267,9 @@ mod tests {
         }
     }
 
-    fn req(op: OpKind, manager: &str, name: &str) -> OpRequest {
-        OpRequest {
+    fn req(op: OpKind, manager: &str, name: &str) -> Operation {
+        Operation {
+            id: "t".into(),
             op,
             package: PackageRef {
                 manager: manager.into(),
@@ -327,25 +284,20 @@ mod tests {
         vec![Box::new(Fake)]
     }
 
+    fn preview(r: &Operation) -> CmdResult<String> {
+        build(&all(), r).map(|c| job::command_line(&c))
+    }
+
     #[test]
     fn preview_shows_exact_command() {
-        let p = preview(&all(), &req(OpKind::Install, "fake", "is-number")).unwrap();
-        assert_eq!(
-            p,
-            Preview {
-                command_line: "fake install is-number".into(),
-                needs_elevation: true,
-                protected_reason: None,
-            }
-        );
+        let p = preview(&req(OpKind::Install, "fake", "is-number")).unwrap();
+        assert_eq!(p, "fake install is-number");
     }
 
     #[test]
     fn protected_packages_are_refused() {
-        let p = preview(&all(), &req(OpKind::Uninstall, "fake", "fake")).unwrap();
-        assert_eq!(p.protected_reason.as_deref(), Some("needed by fake"));
-        assert!(p.command_line.is_empty());
-        assert!(build(&all(), &req(OpKind::Uninstall, "fake", "fake")).is_err());
+        let e = preview(&req(OpKind::Uninstall, "fake", "fake")).unwrap_err();
+        assert!(e.contains("needed by fake"), "{e}");
         // Installing or upgrading it is fine.
         assert!(build(&all(), &req(OpKind::Upgrade, "fake", "fake")).is_ok());
     }
@@ -355,18 +307,18 @@ mod tests {
         for r in [
             req(OpKind::Install, "fake", "--prefix=/"),
             req(OpKind::Install, "fake", "a;b"),
+            req(OpKind::Install, "fake", "-g"),
             req(OpKind::Install, "nope", "x"),
             req(OpKind::Purge, "fake", "x"),
         ] {
             assert!(build(&all(), &r).is_err(), "{r:?}");
         }
-        assert!(preview(&all(), &req(OpKind::Install, "fake", "-g")).is_err());
     }
 
     #[test]
     fn contract_shapes() {
-        let r: OpRequest = serde_json::from_value(json!({
-            "op": "install", "package": {"manager": "npm", "name": "is-number"}
+        let r: Operation = serde_json::from_value(json!({
+            "id": "ui-1", "op": "install", "package": {"manager": "npm", "name": "is-number"}
         }))
         .unwrap();
         assert_eq!(r.op, OpKind::Install);
@@ -376,22 +328,7 @@ mod tests {
             serde_json::to_value(&o).unwrap(),
             json!([{"manager": "fake", "name": "a", "current": "1", "latest": "2"}])
         );
-        let rec = OpRecord {
-            id: "op-1".into(),
-            op: OpKind::Install,
-            package: r.package,
-            command_line: "npm i -g is-number".into(),
-            outcome: Outcome::Cancelled,
-            exit_code: None,
-            duration_ms: 5,
-            started_at: 0,
-            error: None,
-        };
-        assert_eq!(
-            done_payload(&rec),
-            json!({"id": "op-1", "exit_code": null, "duration_ms": 5,
-                   "cancelled": true, "timed_out": false, "error": null})
-        );
-        assert_ne!(next_id(), next_id());
+        assert_eq!(provider_id("brew"), "homebrew");
+        assert_eq!(provider_id("npm"), "npm");
     }
 }

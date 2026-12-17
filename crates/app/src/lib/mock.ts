@@ -262,7 +262,7 @@ function outdated(manager?: string): Outdated[] {
   return Object.values(installed)
     .flat()
     .filter((p) => (!manager || p.manager === manager) && p.latest && p.latest !== p.version)
-    .map((p) => ({ name: p.name, current: p.version!, latest: p.latest! }));
+    .map((p) => ({ manager: p.manager, name: p.name, current: p.version!, latest: p.latest! }));
 }
 
 function search(manager: string, query: string): SearchHit[] {
