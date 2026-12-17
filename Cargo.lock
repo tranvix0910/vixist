@@ -4665,6 +4665,7 @@ name = "vixist-providers"
 version = "0.1.0"
 dependencies = [
  "dirs",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

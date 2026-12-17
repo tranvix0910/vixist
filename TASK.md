@@ -67,7 +67,7 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 - [ ] [#41](https://github.com/tranvix0910/vixist/issues/41) Operation job runner with streaming output and history
 - [ ] [#42](https://github.com/tranvix0910/vixist/issues/42) Package name validation and protected packages
 - [x] [#43](https://github.com/tranvix0910/vixist/issues/43) npm global package management
-- [ ] [#44](https://github.com/tranvix0910/vixist/issues/44) Homebrew package management
+- [x] [#44](https://github.com/tranvix0910/vixist/issues/44) Homebrew package management
 - [ ] [#45](https://github.com/tranvix0910/vixist/issues/45) Chocolatey package management with UAC elevation
 - [ ] [#46](https://github.com/tranvix0910/vixist/issues/46) winget and scoop package management
 - [ ] [#47](https://github.com/tranvix0910/vixist/issues/47) pnpm, yarn, bun, cargo, uv and pipx management

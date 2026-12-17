@@ -145,6 +145,15 @@ pub(crate) fn provider_err(message: impl Into<String>) -> Error {
     }
 }
 
+/// Error attributed to the program's file name (`npm`, `brew`).
+fn cmd_err(cmd: &CleanCommand, message: String) -> Error {
+    let program = Path::new(&cmd.program).file_stem();
+    Error::Provider {
+        provider: program.map_or(cmd.program.clone(), |p| p.to_string_lossy().into_owned()),
+        message,
+    }
+}
+
 /// Output of a finished read-only command.
 #[derive(Debug)]
 pub(crate) struct Captured {
@@ -179,7 +188,7 @@ pub(crate) fn run_capture(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| provider_err(format!("{}: {e}", cmd.program)))?;
+        .map_err(|e| cmd_err(cmd, format!("{}: {e}", cmd.program)))?;
     let pipe = |r: Option<Box<dyn Read + Send>>| {
         std::thread::spawn(move || {
             let mut s = String::new();
@@ -199,11 +208,8 @@ pub(crate) fn run_capture(
         if start.elapsed() >= timeout {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(provider_err(format!(
-                "{} timed out after {}s",
-                cmd.program,
-                timeout.as_secs()
-            )));
+            let msg = format!("{} timed out after {}s", cmd.program, timeout.as_secs());
+            return Err(cmd_err(cmd, msg));
         }
         std::thread::sleep(Duration::from_millis(20));
     };
