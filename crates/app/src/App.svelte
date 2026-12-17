@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { store, views } from "./lib/store.svelte";
   import Overview from "./views/Overview.svelte";
+  import ListView from "./views/ListView.svelte";
 
   onMount(() => void store.init());
 </script>
@@ -23,6 +24,10 @@
     {#if store.error}<p class="error" role="alert">{store.error}</p>{/if}
     {#if store.view === "Overview"}
       <Overview />
+    {:else if store.view === "Projects"}
+      <ListView title="Projects" items={store.projects} />
+    {:else if store.view === "Global & caches"}
+      <ListView title="Global & caches" items={store.global} />
     {:else}
       <h1>{store.view}</h1>
       <p class="muted">Coming soon.</p>
