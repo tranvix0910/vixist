@@ -89,11 +89,18 @@ pub fn node_project_hits(
     (!hits.is_empty()).then_some(hits)
 }
 
-/// A Node tool command. On Windows npm, pnpm and yarn are `.cmd` shims, which
-/// `Command::new` does not resolve without the extension.
+/// A Node tool command. On Windows npm, pnpm and yarn are usually `.cmd` shims, which
+/// `Command::new` does not resolve without the extension; a standalone `pnpm.exe` wins.
 pub fn node_cmd(program: &str, args: &[&str]) -> CleanCommand {
     let program = if cfg!(windows) && program != "bun" {
-        format!("{program}.cmd")
+        let exe = format!("{program}.exe");
+        let on_path = std::env::var_os("PATH")
+            .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(&exe).is_file()));
+        if on_path {
+            exe
+        } else {
+            format!("{program}.cmd")
+        }
     } else {
         program.to_string()
     };

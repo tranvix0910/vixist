@@ -66,6 +66,7 @@ impl Manager {
         path: Option<PathBuf>,
     ) -> InstalledPackage {
         InstalledPackage {
+            cask: false,
             manager: self.id().into(),
             name,
             version,
@@ -132,10 +133,11 @@ impl PackageManager for Manager {
         let cmd = match (self.0, op) {
             (Kind::Pnpm, OpKind::Install) => self.cmd(&["add", "-g", &npm_spec]),
             (Kind::Pnpm, OpKind::Uninstall) => self.cmd(&["remove", "-g", name]),
-            (Kind::Pnpm, _) => self.cmd(&["update", "-g", name]),
+            // --latest: the saved `^x.y.z` range would otherwise block a major upgrade.
+            (Kind::Pnpm, _) => self.cmd(&["update", "-g", "--latest", name]),
             (Kind::Yarn, OpKind::Install) => self.cmd(&["global", "add", &npm_spec]),
             (Kind::Yarn, OpKind::Uninstall) => self.cmd(&["global", "remove", name]),
-            (Kind::Yarn, _) => self.cmd(&["global", "upgrade", name]),
+            (Kind::Yarn, _) => self.cmd(&["global", "upgrade", name, "--latest"]),
             (Kind::Bun, OpKind::Install) => self.cmd(&["add", "-g", &npm_spec]),
             (Kind::Bun, _) => self.cmd(&["remove", "-g", name]),
             (Kind::Cargo, OpKind::Uninstall) => self.cmd(&["uninstall", name]),
@@ -219,7 +221,9 @@ impl Manager {
     /// The exit status is ignored: `pnpm outdated` exits 1 when something is outdated.
     fn run(&self, args: &[&str]) -> String {
         let cmd = self.cmd(args);
-        run_stdout(Command::new(&cmd.program).args(&cmd.args), LIST_TIMEOUT).unwrap_or_default()
+        let mut command = Command::new(&cmd.program);
+        vixist_core::job::no_window(&mut command).args(&cmd.args);
+        run_stdout(&mut command, LIST_TIMEOUT).unwrap_or_default()
     }
 }
 
@@ -430,6 +434,7 @@ fn parse_npm_search(doc: &Value) -> Vec<SearchHit> {
         .filter_map(|o| {
             let p = &o["package"];
             Some(SearchHit {
+                cask: false,
                 name: str_of(&p["name"])?,
                 version: str_of(&p["version"]),
                 description: str_of(&p["description"]),
@@ -446,6 +451,7 @@ fn parse_crates_search(doc: &Value) -> Vec<SearchHit> {
         .flatten()
         .filter_map(|c| {
             Some(SearchHit {
+                cask: false,
                 name: str_of(&c["name"])?,
                 version: str_of(&c["max_stable_version"]).or_else(|| str_of(&c["max_version"])),
                 description: str_of(&c["description"]).map(|d| d.trim().to_string()),
@@ -493,10 +499,15 @@ mod tests {
         let cases: &[(Kind, OpKind, Option<&str>, &str)] = &[
             (Kind::Pnpm, Install, Some("5.4.0"), "pnpm add -g tool@5.4.0"),
             (Kind::Pnpm, Uninstall, None, "pnpm remove -g tool"),
-            (Kind::Pnpm, Upgrade, None, "pnpm update -g tool"),
+            (Kind::Pnpm, Upgrade, None, "pnpm update -g --latest tool"),
             (Kind::Yarn, Install, None, "yarn global add tool"),
             (Kind::Yarn, Uninstall, None, "yarn global remove tool"),
-            (Kind::Yarn, Upgrade, Some("9"), "yarn global upgrade tool"),
+            (
+                Kind::Yarn,
+                Upgrade,
+                Some("9"),
+                "yarn global upgrade tool --latest",
+            ),
             (Kind::Bun, Install, Some("1.0.0"), "bun add -g tool@1.0.0"),
             (Kind::Bun, Uninstall, None, "bun remove -g tool"),
             (
@@ -697,6 +708,7 @@ mod tests {
         assert_eq!(
             parse_npm_search(&npm),
             [SearchHit {
+                cask: false,
                 name: "is-number".into(),
                 version: Some("7.0.0".into()),
                 description: Some("Is it a number".into())

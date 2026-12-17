@@ -78,7 +78,7 @@ const LOCATIONS: &[(&str, &str, Key)] = &[];
 /// searched under the user's home `home`. Names that could escape a location
 /// (separators, `..`) and malformed bundle ids find nothing.
 pub fn find(home: &Path, name: &str, bundle_id: Option<&str>) -> Vec<Leftover> {
-    let name = Some(name).filter(|n| plain(n));
+    let name = Some(name).filter(|n| plain(n) && !shared(n));
     let bundle_id = bundle_id.filter(|b| {
         plain(b)
             && b.contains('.')
@@ -150,6 +150,48 @@ pub fn clean(items: &[Leftover], dry_run: bool) -> CleanReport {
     report
 }
 
+/// Folder names that tools and vendors share across many packages (`~/Library/Caches/pip`,
+/// `Application Support/Google`): never leftovers of one uninstalled package.
+fn shared(name: &str) -> bool {
+    const SHARED: &[&str] = &[
+        "pip",
+        "pipx",
+        "uv",
+        "npm",
+        "node",
+        "node-gyp",
+        "pnpm",
+        "yarn",
+        "bun",
+        "electron",
+        "electron-builder",
+        "cargo",
+        "rustup",
+        "go",
+        "go-build",
+        "gradle",
+        "maven",
+        "deno",
+        "typescript",
+        "homebrew",
+        "cocoapods",
+        "google",
+        "microsoft",
+        "apple",
+        "mozilla",
+        "jetbrains",
+        "python",
+        "java",
+        "ms-playwright",
+        "puppeteer",
+        "nuget",
+        "packages",
+        "temp",
+        "crashdumps",
+    ];
+    SHARED.iter().any(|s| s.eq_ignore_ascii_case(name))
+}
+
 /// One path component, not `.` or `..`.
 fn plain(s: &str) -> bool {
     !s.is_empty() && s != "." && s != ".." && !s.contains(['/', '\\', ':', '\0'])
@@ -203,6 +245,21 @@ mod tests {
     }
 
     #[cfg(target_os = "macos")]
+    #[test]
+    fn shared_tool_folders_are_never_leftovers() {
+        let tmp = tempfile::tempdir().unwrap();
+        let h = tmp.path();
+        for d in ["pip", "Yarn", "electron", "Google"] {
+            touch(h, &format!("Library/Caches/{d}/"));
+            touch(h, &format!("Library/Application Support/{d}/"));
+            touch(h, &format!("AppData/Roaming/{d}/"));
+            touch(h, &format!("AppData/Local/{d}/"));
+        }
+        for n in ["pip", "yarn", "electron", "google"] {
+            assert!(find(h, n, None).is_empty(), "{n}");
+        }
+    }
+
     #[test]
     fn finds_exact_matches_on_macos() {
         let home = tempfile::tempdir().unwrap();

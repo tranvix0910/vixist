@@ -70,6 +70,7 @@ impl PackageManager for NpmManager {
             .into_iter()
             .filter(|a| a.scope == Scope::Global)
             .map(|a| InstalledPackage {
+                cask: false,
                 manager: "npm".into(),
                 name: a.name,
                 version: a.version,
@@ -84,8 +85,13 @@ impl PackageManager for NpmManager {
         let cmd = util::node_cmd("npm", &["outdated", "-g", "--json"]);
         let out = run_capture(&cmd, &[], READ_TIMEOUT)?;
         // npm exits 1 when something is outdated; the JSON on stdout is what counts.
-        parse_outdated(&out.stdout).map_err(|_| {
-            provider_err(eacces_hint(&out.stderr).unwrap_or_else(|| out.failure(&cmd.program)))
+        let fallback = || eacces_hint(&out.stderr).unwrap_or_else(|| out.failure(&cmd.program));
+        parse_outdated(&out.stdout).map_err(|e| match e {
+            // npm's own `{"error": ...}` report; EACCES still gets the hint.
+            Error::Provider { message, .. } => {
+                provider_err(eacces_hint(&message).unwrap_or(message))
+            }
+            _ => provider_err(fallback()),
         })
     }
 
@@ -181,7 +187,7 @@ pub(crate) fn run_capture(
     env: &[(&str, &str)],
     timeout: Duration,
 ) -> Result<Captured> {
-    let mut child = Command::new(&cmd.program)
+    let mut child = vixist_core::job::no_window(&mut Command::new(&cmd.program))
         .args(&cmd.args)
         .envs(env.iter().copied())
         .stdin(Stdio::null())
@@ -227,6 +233,14 @@ fn parse_outdated(stdout: &str) -> Result<Vec<Outdated>> {
         return Ok(Vec::new());
     }
     let v: serde_json::Map<String, serde_json::Value> = serde_json::from_str(stdout)?;
+    // On failure (offline, registry down) npm prints `{"error": {"code", "summary"}}`.
+    if let Some(e) = v.get("error").filter(|e| e.is_object()) {
+        let msg = e["summary"]
+            .as_str()
+            .or(e["code"].as_str())
+            .unwrap_or("unknown error");
+        return Err(provider_err(format!("npm outdated failed: {msg}")));
+    }
     let mut out: Vec<_> = v
         .into_iter()
         .filter_map(|(name, info)| {
@@ -252,6 +266,7 @@ fn parse_search(body: &[u8]) -> Result<Vec<SearchHit>> {
         .filter_map(|o| {
             let p = &o["package"];
             Some(SearchHit {
+                cask: false,
                 name: str_of(p, "name")?,
                 version: str_of(p, "version"),
                 description: str_of(p, "description"),
@@ -328,6 +343,10 @@ mod tests {
         );
         assert!(parse_outdated("\n").unwrap().is_empty());
         assert!(parse_outdated("npm ERR! oops").is_err());
+        // Offline: npm reports the failure as JSON, which must not read as "no updates".
+        let offline = r#"{"error": {"code": "ECONNREFUSED", "summary": "request failed"}}"#;
+        let e = parse_outdated(offline).unwrap_err().to_string();
+        assert!(e.contains("request failed"), "{e}");
     }
 
     #[test]

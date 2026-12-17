@@ -36,7 +36,7 @@ impl PackageManager for BrewManager {
     }
 
     fn supports(&self, _op: OpKind) -> bool {
-        true // Purge only for casks; `command` refuses it for formulae.
+        true // Purge only for casks: rows carry `cask`, and `command` refuses formulae.
     }
 
     fn command(&self, op: OpKind, pkg: &PackageRef) -> Result<CleanCommand> {
@@ -58,6 +58,7 @@ impl PackageManager for BrewManager {
             .filter(|a| a.scope == Scope::Global)
             .map(|a| InstalledPackage {
                 manager: "brew".into(),
+                cask: a.path.parent().is_some_and(|d| d.ends_with("Caskroom")),
                 name: a.name,
                 version: a.version,
                 latest: None,
@@ -104,8 +105,8 @@ fn build(prefix: &Path, op: OpKind, pkg: &PackageRef) -> Result<CleanCommand> {
         ));
     }
     let installed_cask = || {
-        !prefix.join("Cellar").join(&pkg.name).exists()
-            && prefix.join("Caskroom").join(&pkg.name).is_dir()
+        !prefix.join("Cellar").join(short_name(&pkg.name)).exists()
+            && prefix.join("Caskroom").join(short_name(&pkg.name)).is_dir()
     };
     let cask = pkg.cask || (op != OpKind::Install && installed_cask());
     let mut args: Vec<&str> = match op {
@@ -161,15 +162,17 @@ fn refuse_root(root: bool) -> Result<()> {
     Ok(())
 }
 
-/// brew itself, or a formula another installed formula depends on.
+/// brew itself, or a formula another installed formula depends on. A tap-qualified name
+/// (`homebrew/core/openssl@3`) is checked by its formula name, which is what the Cellar uses.
 fn protected_in(prefix: &Path, pkg: &PackageRef) -> Option<String> {
-    if pkg.name == "brew" || pkg.name == "homebrew" {
+    let name = short_name(&pkg.name);
+    if name == "brew" || name == "homebrew" {
         return Some("Homebrew cannot uninstall itself".into());
     }
     if pkg.cask {
         return None;
     }
-    let users = dependents(&prefix.join("Cellar"), &pkg.name);
+    let users = dependents(&prefix.join("Cellar"), name);
     (!users.is_empty()).then(|| {
         format!(
             "{} is needed by installed formulae: {}",
@@ -177,6 +180,11 @@ fn protected_in(prefix: &Path, pkg: &PackageRef) -> Option<String> {
             users.join(", ")
         )
     })
+}
+
+/// Formula name without its tap: `user/tap/name` -> `name`.
+fn short_name(name: &str) -> &str {
+    name.rsplit('/').next().unwrap_or(name)
 }
 
 /// Installed formulae whose install receipts list `name` as a runtime dependency.
@@ -213,7 +221,8 @@ fn parse_outdated(stdout: &str) -> Result<Vec<Outdated>> {
     Ok(entries
         .filter_map(|e| {
             Some(Outdated {
-                name: e["name"].as_str()?.to_string(),
+                // Tap formulae come as `user/tap/name`; installed rows use the Cellar name.
+                name: short_name(e["name"].as_str()?).to_string(),
                 current: e["installed_versions"].as_array()?.last()?.as_str()?.into(),
                 latest: e["current_version"].as_str()?.to_string(),
             })
@@ -284,7 +293,7 @@ fn index_from(api: &serde_json::Value, cask: bool) -> Vec<IndexEntry> {
 }
 
 /// Up to 20 hits: exact name, then name contains `query`, then description contains it.
-/// Casks are marked in the description because [`SearchHit`] has no kind field.
+/// Casks set [`SearchHit::cask`] and are also marked in the description.
 fn search_index(idx: &[IndexEntry], query: &str) -> Vec<SearchHit> {
     let q = query.trim().to_lowercase();
     if q.is_empty() {
@@ -315,6 +324,7 @@ fn search_index(idx: &[IndexEntry], query: &str) -> Vec<SearchHit> {
                 (None, true) => Some("(cask)".into()),
                 (d, false) => d.clone(),
             },
+            cask: e.cask,
         })
         .collect()
 }
@@ -431,6 +441,12 @@ mod tests {
         assert!(protected_in(p, &pkg("actionlint", false)).is_none());
         assert!(protected_in(p, &pkg("brew", false)).is_some());
         assert!(protected_in(p, &pkg("drawio", true)).is_none());
+        // The tap prefix must not hide brew itself or a needed formula.
+        assert!(protected_in(p, &pkg("homebrew/core/gmp", false)).is_some());
+        assert!(protected_in(p, &pkg("homebrew/core/brew", false)).is_some());
+        assert!(BrewManager
+            .command(OpKind::Uninstall, &pkg("homebrew/brew/brew", false))
+            .is_err());
     }
 
     #[test]
@@ -440,10 +456,13 @@ mod tests {
   "formulae": [{"name": "awscli", "installed_versions": ["2.35.24"],
                 "current_version": "2.44.2", "pinned": false, "pinned_version": null}],
   "casks": [{"name": "azure-cli", "installed_versions": ["2.91.0"],
-             "current_version": "2.94.1"}]
+             "current_version": "2.94.1"},
+            {"name": "aws/tap/eksctl", "installed_versions": ["0.1"],
+             "current_version": "0.2"}]
 }"#;
         let got = parse_outdated(out).unwrap();
-        assert_eq!(got.len(), 2);
+        assert_eq!(got.len(), 3);
+        assert_eq!(got[2].name, "eksctl");
         assert_eq!(
             (
                 got[0].name.as_str(),
@@ -476,6 +495,7 @@ mod tests {
         assert_eq!(names, ["hello", "hello", "othello", "jq"]);
         assert_eq!(hits[0].version.as_deref(), Some("2.12.2"));
         assert_eq!(hits[1].description.as_deref(), Some("(cask)"));
+        assert!(hits[1].cask && !hits[0].cask);
         assert!(search_index(&idx, "  ").is_empty());
     }
 

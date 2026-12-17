@@ -33,7 +33,7 @@ fn query(manager: &str, program: &str, args: &[&str]) -> Result<String> {
     if !cfg!(windows) {
         return Err(fail("only available on Windows".into()));
     }
-    let mut child = Command::new(program)
+    let mut child = vixist_core::job::no_window(&mut Command::new(program))
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

@@ -68,6 +68,7 @@ impl PackageManager for Scoop {
                     .and_then(|p| manifest_version(&p.join("current").join("manifest.json")))
                     .or(hit.version);
                 InstalledPackage {
+                    cask: false,
                     manager: self.id().into(),
                     name: hit.name,
                     version,
@@ -118,6 +119,7 @@ pub fn parse_list(text: &str) -> Vec<SearchHit> {
         .into_iter()
         .filter(|r| r.len() >= 2 && !r[0].is_empty())
         .map(|r| SearchHit {
+            cask: false,
             name: r[0].clone(),
             version: non_empty(&r[1]),
             description: None,
@@ -147,6 +149,7 @@ pub fn parse_search(text: &str) -> Vec<SearchHit> {
         .into_iter()
         .filter(|r| r.len() >= 3 && !r[0].is_empty())
         .map(|r| SearchHit {
+            cask: false,
             name: r[0].clone(),
             version: non_empty(&r[1]),
             description: non_empty(&r[2]).map(|b| format!("bucket: {b}")),

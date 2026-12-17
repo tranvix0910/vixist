@@ -56,6 +56,7 @@ impl PackageManager for Choco {
         Ok(parse_list(&out)
             .into_iter()
             .map(|h| InstalledPackage {
+                cask: false,
                 manager: self.id().into(),
                 name: h.name,
                 version: h.version,
@@ -103,6 +104,7 @@ fn rows(text: &str, n: usize) -> impl Iterator<Item = Vec<&str>> {
 pub fn parse_list(text: &str) -> Vec<SearchHit> {
     rows(text, 2)
         .map(|f| SearchHit {
+            cask: false,
             name: f[0].into(),
             version: non_empty(f[1]),
             description: None,

@@ -50,10 +50,10 @@ impl PackageManager for Winget {
             .into_iter()
             .map(String::from)
             .collect();
-        if op == OpKind::Install {
-            args.extend(
-                ["--accept-source-agreements", "--accept-package-agreements"].map(String::from),
-            );
+        // stdin is closed, so any prompt would hang until the timeout.
+        args.extend(AGREE.map(String::from));
+        if op != OpKind::Uninstall {
+            args.push("--accept-package-agreements".into());
         }
         if let (Some(v), true) = (&pkg.version, op == OpKind::Install) {
             args.extend(["--version".into(), v.clone()]);
@@ -69,6 +69,7 @@ impl PackageManager for Winget {
         Ok(parse_list(&out)
             .into_iter()
             .map(|(hit, latest)| InstalledPackage {
+                cask: false,
                 manager: self.id().into(),
                 name: hit.name,
                 version: hit.version,
@@ -105,6 +106,7 @@ pub fn parse_list(text: &str) -> Vec<(SearchHit, Option<String>)> {
         .filter(|r| r.len() >= 3 && !r[1].is_empty())
         .map(|r| {
             let hit = SearchHit {
+                cask: false,
                 name: r[1].clone(),
                 version: non_empty(&r[2]),
                 description: non_empty(&r[0]),
@@ -204,15 +206,28 @@ mod tests {
                 "Git.Git",
                 "-e",
                 "--accept-source-agreements",
+                "--disable-interactivity",
                 "--accept-package-agreements",
                 "--version",
                 "2.44.0"
             ]
         );
         let c = Winget.command(OpKind::Uninstall, &pkg("Git.Git", None));
-        assert_eq!(c.unwrap().args, ["uninstall", "--id", "Git.Git", "-e"]);
+        let agree = ["--accept-source-agreements", "--disable-interactivity"];
+        assert_eq!(
+            c.unwrap().args,
+            [&["uninstall", "--id", "Git.Git", "-e"][..], &agree].concat()
+        );
         let c = Winget.command(OpKind::Upgrade, &pkg("Git.Git", None));
-        assert_eq!(c.unwrap().args, ["upgrade", "--id", "Git.Git", "-e"]);
+        assert_eq!(
+            c.unwrap().args,
+            [
+                &["upgrade", "--id", "Git.Git", "-e"][..],
+                &agree,
+                &["--accept-package-agreements"]
+            ]
+            .concat()
+        );
         assert!(!Winget.needs_elevation(OpKind::Install));
     }
 

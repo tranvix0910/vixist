@@ -208,12 +208,15 @@ fn run(job: &Job, cancel: &AtomicBool, timeout: Duration) -> OpRecord {
     let mut command = Command::new(&job.cmd.program);
     command
         .args(&job.cmd.args)
+        // Never the user's shell dir: a relative spec there could resolve to a local file.
+        .current_dir(std::env::temp_dir())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     // Own process group, so cancel can kill everything the manager started.
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    no_window(&mut command);
     let start = Instant::now();
     let mut child = match command.spawn() {
         Ok(c) => c,
@@ -329,14 +332,21 @@ fn kill_tree(child: &mut Child) {
         .stderr(Stdio::null())
         .status();
     #[cfg(windows)]
-    let _ = Command::new("taskkill")
-        .args(["/T", "/F", "/PID", &pid])
+    let _ = no_window(Command::new("taskkill").args(["/T", "/F", "/PID", &pid]))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
     let _ = child.kill();
     let _ = child.wait();
+}
+
+/// Keep console children (npm.cmd, winget, choco, taskkill) from opening a window when the
+/// GUI app (`windows_subsystem = "windows"`) starts them. No-op elsewhere.
+pub fn no_window(command: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    let _ = std::os::windows::process::CommandExt::creation_flags(command, 0x0800_0000); // CREATE_NO_WINDOW
+    command
 }
 
 impl Default for JobRunner {

@@ -28,7 +28,8 @@ impl Provider for Docker {
     /// Empty when docker is missing, the daemon is down or the call times out.
     fn list_global(&self) -> Result<Vec<Artifact>> {
         let out = run_with_timeout(
-            Command::new("docker").args(["system", "df", "-v", "--format", "json"]),
+            vixist_core::job::no_window(&mut Command::new("docker"))
+                .args(["system", "df", "-v", "--format", "json"]),
             TIMEOUT,
         );
         Ok(out.map(|s| parse_df(&s)).unwrap_or_default())

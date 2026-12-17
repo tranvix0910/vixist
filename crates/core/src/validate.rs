@@ -72,8 +72,37 @@ pub fn validate_name(manager: &str, name: &str) -> Result<()> {
             _ => word(name, alnum, |c| alnum(c) || "@/._+~-".contains(c)),
         }
         // No path traversal in any grammar (`a/../b`, `..`).
-        && !name.contains("..");
+        && !name.contains("..")
+        && !local_file(manager, name);
     ok.then_some(()).ok_or_else(|| invalid(name, manager))
+}
+
+/// True when `manager` would read `name` as a file in its working directory instead of a
+/// registry package (`npm i -g x.tgz`, `uv tool install x.whl`, `brew install x.rb`).
+fn local_file(manager: &str, name: &str) -> bool {
+    let suffixes: &[&str] = match manager {
+        "npm" | "pnpm" | "yarn" | "bun" => &[".tgz", ".tar", ".tar.gz"],
+        "uv" | "pipx" | "pip" | "python" => &[".whl", ".tar.gz", ".zip"],
+        "choco" | "chocolatey" => &[".nupkg", ".nuspec"],
+        "brew" | "homebrew" => &[".rb", ".json"],
+        "scoop" => &[".json"],
+        _ => &[],
+    };
+    let lower = name.to_ascii_lowercase();
+    suffixes.iter().any(|s| lower.ends_with(s))
+}
+
+/// Check a free-text search query (`React`, `is number`, `@ang`). Search goes to an HTTP API
+/// or a local index; managers that pass the query to their CLI (choco, winget, scoop) also
+/// check it with [`validate_name`] inside `search`.
+pub fn validate_query(query: &str) -> Result<()> {
+    let q = query.trim();
+    let ok =
+        !q.is_empty() && q.len() <= 214 && !q.starts_with('-') && !q.chars().any(char::is_control);
+    ok.then_some(()).ok_or_else(|| Error::InvalidPackage {
+        name: query.to_string(),
+        reason: "not a valid search query".into(),
+    })
 }
 
 /// Check a version string such as `5.4.0`, `^1.2` or `1.0.0-rc.1+build`.
@@ -121,7 +150,7 @@ pub fn brew_dependents(brew: &str, name: &str, timeout: Duration) -> Result<Vec<
         provider: "brew".into(),
         message,
     };
-    let mut child = Command::new(brew)
+    let mut child = crate::job::no_window(&mut Command::new(brew))
         .args(["uses", "--installed", name])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -290,9 +319,31 @@ mod tests {
             ("uv", "pkg[extra]"),
             ("uv", "pkg==1.0"),
             ("choco", "a/b"),
+            // Read as local files by the manager, not registry names.
+            ("npm", "evil.tgz"),
+            ("pnpm", "evil.tgz"),
+            ("yarn", "foo.tar"),
+            ("bun", "a.tar.gz"),
+            ("uv", "evil-1.0-py3-none-any.whl"),
+            ("pipx", "evil-1.0-py3-none-any.whl"),
+            ("pipx", "evil-1.0.tar.gz"),
+            ("uv", "evil.zip"),
+            ("choco", "evil.nupkg"),
+            ("brew", "evil.rb"),
+            ("scoop", "evil.json"),
         ];
         for (m, n) in bad {
             assert!(validate(&pkg(m, n)).is_err(), "{m}:{n}");
+        }
+    }
+
+    #[test]
+    fn search_queries_are_free_text_without_options() {
+        for q in ["React", "is number", "@ang", "@angular/", "Git"] {
+            assert!(validate_query(q).is_ok(), "{q}");
+        }
+        for q in ["", "  ", "-g", "--force", "a\nb", "a\u{0}"] {
+            assert!(validate_query(q).is_err(), "{q:?}");
         }
     }
 

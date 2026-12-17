@@ -46,6 +46,9 @@ pub struct InstalledPackage {
     /// On-disk size in bytes, 0 when unknown.
     pub size: u64,
     pub path: Option<PathBuf>,
+    /// Homebrew cask (only casks can be purged). False for other managers.
+    #[serde(default)]
+    pub cask: bool,
 }
 
 /// An installed package with a newer version available.
@@ -62,6 +65,9 @@ pub struct SearchHit {
     pub name: String,
     pub version: Option<String>,
     pub description: Option<String>,
+    /// Homebrew cask hit; install it with [`PackageRef::cask`] set. False elsewhere.
+    #[serde(default)]
+    pub cask: bool,
 }
 
 /// A requested operation. `id` is unique per request and keys streamed output and history.
@@ -170,6 +176,7 @@ mod tests {
     #[test]
     fn listing_shapes() {
         let i = InstalledPackage {
+            cask: false,
             manager: "npm".into(),
             name: "typescript".into(),
             version: Some("5.4.0".into()),
@@ -180,7 +187,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&i).unwrap(),
             json!({"manager": "npm", "name": "typescript", "version": "5.4.0",
-                   "latest": null, "size": 10, "path": "/x"})
+                   "latest": null, "size": 10, "path": "/x", "cask": false})
         );
         let o = Outdated {
             name: "a".into(),
@@ -192,13 +199,14 @@ mod tests {
             json!({"name": "a", "current": "1", "latest": "2"})
         );
         let s = SearchHit {
+            cask: false,
             name: "a".into(),
             version: None,
             description: Some("d".into()),
         };
         assert_eq!(
             serde_json::to_value(&s).unwrap(),
-            json!({"name": "a", "version": null, "description": "d"})
+            json!({"name": "a", "version": null, "description": "d", "cask": false})
         );
     }
 

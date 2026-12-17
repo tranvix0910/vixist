@@ -400,7 +400,7 @@ fn long_path(path: &Path) -> PathBuf {
 }
 
 fn run_with_timeout(cmd: &CleanCommand, timeout: Duration) -> Result<(), String> {
-    let mut child = Command::new(&cmd.program)
+    let mut child = crate::job::no_window(&mut Command::new(&cmd.program))
         .args(&cmd.args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
