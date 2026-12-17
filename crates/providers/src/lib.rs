@@ -4,7 +4,7 @@
 
 pub mod bun;
 pub mod cargo;
-#[cfg(target_os = "windows")]
+// Compiled everywhere so its parsing tests run on all OSes; registered on Windows only.
 pub mod chocolatey;
 pub mod docker;
 pub mod go;
@@ -14,11 +14,11 @@ pub mod java;
 pub mod npm;
 pub mod pnpm;
 pub mod python;
-#[cfg(target_os = "windows")]
+// Compiled everywhere so its parsing tests run on all OSes; registered on Windows only.
 pub mod scoop;
 pub mod terraform;
 pub mod util;
-#[cfg(target_os = "windows")]
+// Compiled everywhere so its parsing tests run on all OSes; registered on Windows only.
 pub mod winget;
 #[cfg(target_os = "macos")]
 pub mod xcode;

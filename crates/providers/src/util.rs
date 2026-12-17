@@ -121,6 +121,21 @@ pub fn cache_artifact(provider: &str, name: &str, path: PathBuf) -> Option<Artif
     })
 }
 
+/// Real (non-symlink, non-junction) subdirectories of `dir` as (name, path), sorted by name.
+/// A missing or unreadable `dir` gives an empty list.
+pub fn subdirs(dir: &Path) -> Vec<(String, PathBuf)> {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<_> = rd
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+        .collect();
+    out.sort();
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
