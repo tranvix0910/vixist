@@ -24,6 +24,8 @@ pub struct Leftover {
 
 /// What an entry in a location must be called to match.
 #[derive(Clone, Copy)]
+// Bundle ids exist on macOS only.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 enum Key {
     Name,
     BundleId,
