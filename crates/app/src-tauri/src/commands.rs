@@ -115,7 +115,7 @@ pub fn execute_clean(paths: Vec<String>, permanent: bool) -> CmdResult<CleanRepo
             permanent,
         },
     );
-    let report = clean::execute(&plan);
+    let report = clean::execute(&plan, &vixist_providers::all());
     let left: Vec<_> = cached
         .into_iter()
         .filter(|a| !report.cleaned.contains(&a.path))

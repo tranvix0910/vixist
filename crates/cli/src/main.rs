@@ -155,6 +155,9 @@ fn main() -> anyhow::Result<()> {
             }
             let plan = clean::plan(&selected, &CleanOpts { dry_run, permanent });
             print_artifacts(&mut plan.items.clone(), false)?;
+            for r in &plan.refused {
+                eprintln!("skipped: {}: {}", r.path.display(), r.error);
+            }
             let action = if permanent {
                 "Permanently delete"
             } else {
@@ -174,7 +177,7 @@ fn main() -> anyhow::Result<()> {
                 eprintln!("aborted");
                 return Ok(());
             }
-            let report = clean::execute(&plan);
+            let report = clean::execute(&plan, &picked);
             for f in &report.failed {
                 eprintln!("failed: {}: {}", f.path.display(), f.error);
             }
