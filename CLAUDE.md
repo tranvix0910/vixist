@@ -11,7 +11,7 @@ Guidance for Claude Code when working in this repository.
 - Detailed plan: [docs/PLAN.md](docs/PLAN.md)
 - Task tracking: [TASK.md](TASK.md), each task maps to a GitHub issue
 
-**Current state:** documentation only, no code yet.
+**Current state:** workspace, CLI skeleton, Tauri shell and release pipeline exist; core scanning and providers are in progress (see TASK.md).
 
 ## Planned layout
 

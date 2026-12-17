@@ -59,4 +59,4 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 - [ ] [#38](https://github.com/tranvix0910/vixist/issues/38) Set up macOS signing and notarization
 - [ ] [#39](https://github.com/tranvix0910/vixist/issues/39) Set up Windows code signing and MSI
 - [ ] [#32](https://github.com/tranvix0910/vixist/issues/32) Set up release pipeline and auto-update
-- [ ] [#33](https://github.com/tranvix0910/vixist/issues/33) Write user docs and contributing guide
+- [x] [#33](https://github.com/tranvix0910/vixist/issues/33) Write user docs and contributing guide
