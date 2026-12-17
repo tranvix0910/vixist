@@ -55,22 +55,25 @@ const DEFAULT_IGNORE_NAMES: &[&str] = &[
 ];
 
 /// Absolute system directories never descended into.
+#[cfg(target_os = "macos")]
 fn default_ignore_paths() -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = Vec::new();
-    #[cfg(target_os = "macos")]
-    v.extend(
-        [
-            "/System", "/Library", "/private", "/dev", "/Volumes", "/cores",
-        ]
-        .map(PathBuf::from),
-    );
-    #[cfg(all(unix, not(target_os = "macos")))]
-    v.extend(["/proc", "/sys", "/dev", "/run"].map(PathBuf::from));
-    #[cfg(windows)]
-    v.push(
-        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from),
-    );
-    v
+    [
+        "/System", "/Library", "/private", "/dev", "/Volumes", "/cores",
+    ]
+    .map(PathBuf::from)
+    .to_vec()
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn default_ignore_paths() -> Vec<PathBuf> {
+    ["/proc", "/sys", "/dev", "/run"]
+        .map(PathBuf::from)
+        .to_vec()
+}
+
+#[cfg(windows)]
+fn default_ignore_paths() -> Vec<PathBuf> {
+    vec![std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from)]
 }
 
 #[cfg(windows)]
