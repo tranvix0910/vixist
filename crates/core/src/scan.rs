@@ -1,13 +1,22 @@
 //! Parallel directory walker (issue #5).
+//!
+//! Recursive `rayon::scope` instead of jwalk: jwalk's `process_read_dir` callback must
+//! be `'static`, so it cannot borrow the providers, and its busy-pool check can abort a
+//! walk while sizing jobs share the pool.
 
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::Sender;
+use std::sync::Mutex;
+use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
 use rayon::prelude::*;
 
-use crate::{Artifact, Error, Provider};
+use crate::{size, Artifact, DirEntryInfo, Error, ProjectHit, Provider, Scope};
 
 /// Scan options.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,19 +46,193 @@ pub struct ScanSummary {
     pub errors: u64,
 }
 
+/// Directory names never descended into, wherever they are.
+const DEFAULT_IGNORE_NAMES: &[&str] = &[
+    ".git",
+    ".Trash",
+    "$RECYCLE.BIN",
+    "System Volume Information",
+];
+
+/// Absolute system directories never descended into.
+fn default_ignore_paths() -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = Vec::new();
+    #[cfg(target_os = "macos")]
+    v.extend(
+        [
+            "/System", "/Library", "/private", "/dev", "/Volumes", "/cores",
+        ]
+        .map(PathBuf::from),
+    );
+    #[cfg(all(unix, not(target_os = "macos")))]
+    v.extend(["/proc", "/sys", "/dev", "/run"].map(PathBuf::from));
+    #[cfg(windows)]
+    v.push(
+        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from),
+    );
+    v
+}
+
+#[cfg(windows)]
+fn same_path(a: &Path, b: &Path) -> bool {
+    // NTFS paths are case-insensitive: SystemRoot is often `C:\WINDOWS`.
+    a.as_os_str().eq_ignore_ascii_case(b.as_os_str())
+}
+
+#[cfg(not(windows))]
+fn same_path(a: &Path, b: &Path) -> bool {
+    a == b
+}
+
 /// Walk `roots` in parallel, ask every provider to detect projects at each directory,
 /// size each hit, and send [`ScanEvent`]s to `tx` (ending with [`ScanEvent::Done`]).
 /// Never follows symlinks or junctions. Send errors (receiver dropped) are ignored.
+///
+/// Ignore entries without a path separator match directory names anywhere; others
+/// match absolute paths. Roots themselves are always scanned.
 pub fn scan(
     roots: &[PathBuf],
     providers: &[Box<dyn Provider>],
     opts: &ScanOpts,
     tx: &Sender<ScanEvent>,
 ) -> ScanSummary {
-    let _ = (roots, providers, opts);
-    let summary = ScanSummary::default();
+    let start = Instant::now();
+    let mut ignore_paths = default_ignore_paths();
+    let mut ignore_names: HashSet<String> =
+        DEFAULT_IGNORE_NAMES.iter().map(|s| s.to_string()).collect();
+    for i in &opts.ignore {
+        if i.contains('/') || i.contains(std::path::MAIN_SEPARATOR) {
+            ignore_paths.push(PathBuf::from(i));
+        } else {
+            ignore_names.insert(i.clone());
+        }
+    }
+    let w = Walker {
+        providers,
+        ignore_names,
+        ignore_paths,
+        tx,
+        hits: Mutex::default(),
+        artifacts: AtomicU64::new(0),
+        bytes: AtomicU64::new(0),
+        dirs_seen: AtomicU64::new(0),
+        errors: AtomicU64::new(0),
+    };
+    rayon::scope(|s| {
+        for root in roots {
+            // A symlinked root is not followed either.
+            match fs::symlink_metadata(root) {
+                Ok(m) if m.is_dir() => s.spawn(|s| w.visit(s, root.clone())),
+                Ok(_) => {}
+                Err(_) => {
+                    w.errors.fetch_add(1, Relaxed);
+                }
+            }
+        }
+    });
+    let summary = ScanSummary {
+        artifacts: w.artifacts.into_inner(),
+        bytes: w.bytes.into_inner(),
+        dirs_seen: w.dirs_seen.into_inner(),
+        elapsed_ms: start.elapsed().as_millis() as u64,
+        errors: w.errors.into_inner(),
+    };
     let _ = tx.send(ScanEvent::Done(summary.clone()));
     summary
+}
+
+struct Walker<'a> {
+    providers: &'a [Box<dyn Provider>],
+    ignore_names: HashSet<String>,
+    ignore_paths: Vec<PathBuf>,
+    tx: &'a Sender<ScanEvent>,
+    /// Artifact paths already reported; never reported twice or descended into.
+    hits: Mutex<HashSet<PathBuf>>,
+    artifacts: AtomicU64,
+    bytes: AtomicU64,
+    dirs_seen: AtomicU64,
+    errors: AtomicU64,
+}
+
+impl<'a> Walker<'a> {
+    fn visit<'s>(&'s self, s: &rayon::Scope<'s>, dir: PathBuf) {
+        let Ok(rd) = fs::read_dir(&dir) else {
+            self.errors.fetch_add(1, Relaxed);
+            return;
+        };
+        let mut entries = Vec::new();
+        let mut subdirs = Vec::new();
+        for e in rd {
+            let Ok(e) = e else {
+                self.errors.fetch_add(1, Relaxed);
+                continue;
+            };
+            // DirEntry::file_type does not follow links; symlinks and junctions are not dirs.
+            let is_dir = e.file_type().is_ok_and(|t| t.is_dir());
+            let name = e.file_name().to_string_lossy().into_owned();
+            if is_dir {
+                subdirs.push(e.path());
+            }
+            entries.push(DirEntryInfo { name, is_dir });
+        }
+
+        for p in self.providers {
+            for hit in p.detect_project(&dir, &entries).unwrap_or_default() {
+                if !hit.path.starts_with(&dir) || !self.lock_hits().insert(hit.path.clone()) {
+                    continue;
+                }
+                let (provider, project) = (p.id(), dir.clone());
+                s.spawn(move |_| self.report(provider, project, hit));
+            }
+        }
+
+        let seen = self.dirs_seen.fetch_add(1, Relaxed) + 1;
+        if seen.is_multiple_of(256) {
+            let bytes = self.bytes.load(Relaxed);
+            let _ = self.tx.send(ScanEvent::Progress {
+                dirs_seen: seen,
+                bytes,
+            });
+        }
+
+        for sub in subdirs {
+            if self.skip(&sub) {
+                continue;
+            }
+            s.spawn(move |s| self.visit(s, sub));
+        }
+    }
+
+    fn skip(&self, dir: &Path) -> bool {
+        dir.file_name()
+            .is_some_and(|n| self.ignore_names.contains(n.to_string_lossy().as_ref()))
+            || self.ignore_paths.iter().any(|p| same_path(p, dir))
+            || self.lock_hits().contains(dir)
+    }
+
+    fn report(&self, provider: &str, project: PathBuf, hit: ProjectHit) {
+        let size = size::dir_size(&hit.path).bytes;
+        let last_used = fs::symlink_metadata(&hit.path)
+            .and_then(|m| m.modified())
+            .ok();
+        self.artifacts.fetch_add(1, Relaxed);
+        self.bytes.fetch_add(size, Relaxed);
+        let _ = self.tx.send(ScanEvent::Found(Artifact {
+            provider: provider.to_string(),
+            name: hit.name,
+            version: hit.version,
+            path: hit.path,
+            scope: Scope::Project(project),
+            kind: hit.kind,
+            size,
+            last_used,
+            stale: false,
+        }));
+    }
+
+    fn lock_hits(&self) -> std::sync::MutexGuard<'_, HashSet<PathBuf>> {
+        self.hits.lock().unwrap_or_else(|e| e.into_inner())
+    }
 }
 
 /// Run every provider's [`Provider::list_global`] in parallel.
@@ -65,4 +248,139 @@ pub fn list_global(providers: &[Box<dyn Provider>]) -> (Vec<Artifact>, Vec<Error
         }
     }
     (artifacts, errors)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ArtifactKind;
+    use std::sync::mpsc;
+
+    /// Reports `node_modules` next to a `package.json`.
+    struct Node;
+    impl Provider for Node {
+        fn id(&self) -> &'static str {
+            "node"
+        }
+        fn display_name(&self) -> &'static str {
+            "Node"
+        }
+        fn detect_project(&self, dir: &Path, entries: &[DirEntryInfo]) -> Option<Vec<ProjectHit>> {
+            let has = |n: &str, d: bool| entries.iter().any(|e| e.name == n && e.is_dir == d);
+            (has("package.json", false) && has("node_modules", true)).then(|| {
+                vec![ProjectHit {
+                    path: dir.join("node_modules"),
+                    name: "node_modules".into(),
+                    kind: ArtifactKind::Dependencies,
+                    version: None,
+                }]
+            })
+        }
+    }
+
+    fn write(path: &Path) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, vec![b'x'; 5000]).unwrap();
+    }
+
+    fn project(dir: &Path) {
+        write(&dir.join("package.json"));
+        write(&dir.join("node_modules/dep/index.js"));
+    }
+
+    fn run(roots: &[PathBuf], ignore: Vec<String>) -> (Vec<Artifact>, ScanSummary) {
+        let providers: Vec<Box<dyn Provider>> = vec![Box::new(Node)];
+        let (tx, rx) = mpsc::channel();
+        let summary = scan(roots, &providers, &ScanOpts { ignore }, &tx);
+        drop(tx);
+        let events: Vec<_> = rx.iter().collect();
+        assert_eq!(events.last(), Some(&ScanEvent::Done(summary.clone())));
+        let mut found: Vec<_> = events
+            .into_iter()
+            .filter_map(|e| match e {
+                ScanEvent::Found(a) => Some(a),
+                _ => None,
+            })
+            .collect();
+        found.sort_by(|a, b| a.path.cmp(&b.path));
+        (found, summary)
+    }
+
+    #[test]
+    fn finds_nested_projects_and_skips_inside_artifacts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        project(&root.join("a"));
+        project(&root.join("a/packages/b"));
+        // Looks like a project but sits inside an artifact: must not be reported.
+        project(&root.join("a/node_modules/dep"));
+        // .git internals are ignored by default.
+        project(&root.join("a/.git/c"));
+
+        let (found, summary) = run(std::slice::from_ref(&root), vec![]);
+        let paths: Vec<_> = found.iter().map(|a| a.path.clone()).collect();
+        assert_eq!(
+            paths,
+            vec![
+                root.join("a/node_modules"),
+                root.join("a/packages/b/node_modules")
+            ]
+        );
+        assert_eq!(found[0].scope, Scope::Project(root.join("a")));
+        assert_eq!(found[0].provider, "node");
+        assert!(found.iter().all(|a| a.size > 0 && a.last_used.is_some()));
+        assert_eq!(summary.artifacts, 2);
+        assert_eq!(summary.bytes, found.iter().map(|a| a.size).sum::<u64>());
+        assert_eq!(summary.errors, 0);
+    }
+
+    #[test]
+    fn ignore_list_by_name_and_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        project(&root.join("keep"));
+        project(&root.join("x/skipme/p"));
+        project(&root.join("y/p"));
+        let ignore = vec![
+            "skipme".to_string(),
+            root.join("y").to_string_lossy().into_owned(),
+        ];
+        let (found, _) = run(std::slice::from_ref(&root), ignore);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].path, root.join("keep/node_modules"));
+    }
+
+    #[test]
+    fn missing_root_counts_as_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (found, summary) = run(&[tmp.path().join("nope")], vec![]);
+        assert!(found.is_empty());
+        assert_eq!(summary.errors, 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn does_not_follow_symlinks() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        project(&root.join("outside/p"));
+        let scan_root = root.join("scan");
+        project(&scan_root.join("real"));
+        symlink(root.join("outside"), scan_root.join("link")).unwrap();
+        symlink(&scan_root, scan_root.join("real/loop")).unwrap();
+        let (found, summary) = run(std::slice::from_ref(&scan_root), vec![]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].path, scan_root.join("real/node_modules"));
+        assert!(summary.dirs_seen < 20);
+    }
+
+    #[test]
+    fn duplicate_roots_report_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        project(&root.join("a"));
+        let (found, _) = run(&[root.clone(), root.join("a")], vec![]);
+        assert_eq!(found.len(), 1);
+    }
 }
