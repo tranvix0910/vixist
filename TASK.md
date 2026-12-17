@@ -80,4 +80,4 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 ## M7: Cleanup guidance
 
 - [x] [#54](https://github.com/tranvix0910/vixist/issues/54) Safety rating for every artifact
-- [ ] [#55](https://github.com/tranvix0910/vixist/issues/55) Safety filter, minimum size and grouped list
+- [x] [#55](https://github.com/tranvix0910/vixist/issues/55) Safety filter, minimum size and grouped list

@@ -106,7 +106,25 @@ const globals: Artifact[] = [
   safety_reason: safety_reason as string,
 }));
 
-let found: Artifact[] = projects(Number(params.get("rows") ?? 300));
+/** Python projects hold many small __pycache__ dirs; the table groups them per project. */
+function pycaches(list: Artifact[]): Artifact[] {
+  return list
+    .filter((a) => a.provider === "python" && a.scope.type === "project")
+    .flatMap((a) => {
+      const root = (a.scope as { path: string }).path;
+      return Array.from({ length: 2 + Math.floor(rand() * 60) }, (_, j) => ({
+        ...a,
+        name: "__pycache__",
+        kind: "build_output" as ArtifactKind,
+        path: `${root}/src/mod${j}/__pycache__`,
+        size: Math.floor(rand() * 4e5),
+        ...(a.safety === "keep" ? {} : { safety: "safe" as Safety, safety_reason: "Recreated when Python runs" }),
+      }));
+    });
+}
+
+const base = projects(Number(params.get("rows") ?? 300));
+let found: Artifact[] = [...base, ...pycaches(base)];
 let cached: Artifact[] = [];
 
 function emit(event: string, payload: unknown) {
@@ -140,7 +158,8 @@ function scan() {
 }
 
 function plan(paths: string[], permanent: boolean): CleanPlan {
-  const all = [...found, ...globals].filter((a) => paths.includes(a.path));
+  const want = new Set(paths);
+  const all = [...found, ...globals].filter((a) => want.has(a.path));
   const items = all.filter((a) => a.safety !== "keep");
   const review = items.filter((a) => a.safety === "review");
   const refused = all.filter((a) => a.safety === "keep").map((a) => ({ path: a.path, error: `kept: ${a.safety_reason}` }));
@@ -174,9 +193,10 @@ export async function invoke(cmd: string, args: Record<string, unknown> = {}): P
       const [bad, ...ok] = p.items;
       const failed = p.items.length > 1 ? [{ path: bad.path, error: "Permission denied (os error 13)" }] : [];
       const cleaned = (failed.length ? ok : p.items).map((a) => a.path);
-      found = found.filter((a) => !cleaned.includes(a.path));
-      cached = cached.filter((a) => !cleaned.includes(a.path));
-      const freed = p.items.filter((a) => cleaned.includes(a.path)).reduce((s, a) => s + a.size, 0);
+      const gone = new Set(cleaned);
+      found = found.filter((a) => !gone.has(a.path));
+      cached = cached.filter((a) => !gone.has(a.path));
+      const freed = p.items.filter((a) => gone.has(a.path)).reduce((s, a) => s + a.size, 0);
       return { cleaned, failed, freed_bytes: freed, dry_run: false } satisfies CleanReport;
     }
     case "get_settings":

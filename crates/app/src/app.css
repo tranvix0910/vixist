@@ -31,6 +31,10 @@
   --danger-fill: #d70015;
   --danger-soft: color-mix(in srgb, var(--danger) 12%, transparent);
   --success: light-dark(#248a3d, #30d158);
+  /* Safety levels. Text colors keep WCAG AA (4.5:1) on their 14% tint over cards and rows. */
+  --safe-text: light-dark(#1a6e2f, #30d158);
+  --review-text: light-dark(#7a4a00, #ffb340);
+  --keep-text: light-dark(#b0000f, #ff8a80);
 
   /* Liquid Glass. */
   --glass-bg: light-dark(rgb(255 255 255 / 62%), rgb(44 44 48 / 58%));
@@ -316,6 +320,21 @@ select:focus-visible {
   font-weight: 500;
   background: var(--accent-soft);
   color: var(--accent-text);
+}
+.capsule.safe,
+.capsule.review,
+.capsule.keep {
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+}
+.capsule.safe {
+  --c: var(--safe-text);
+}
+.capsule.review {
+  --c: var(--review-text);
+}
+.capsule.keep {
+  --c: var(--keep-text);
 }
 .sr-only {
   position: absolute;

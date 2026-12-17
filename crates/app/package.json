@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test": "node src/lib/group.test.ts"
   },
   "dependencies": {
     "@lucide/svelte": "^1.94.0",

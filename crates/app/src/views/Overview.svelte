@@ -25,9 +25,17 @@
     { label: "Caches", icon: HardDrive, size: sizeWhere((a) => a.scope.type === "cache") },
     { label: "Projects", icon: FolderCode, size: sizeWhere((a) => a.scope.type === "project") },
   ]);
-  const reclaimBytes = $derived(
-    sizeWhere((a) => a.scope.type === "cache" || (a.scope.type === "project" && a.stale)),
-  );
+  const safeItems = $derived(store.all.filter((a) => a.safety === "safe"));
+  const reclaimBytes = $derived(safeItems.reduce((s, a) => s + a.size, 0));
+
+  /** Select every Safe item and open the clean sheet; the sheet is the confirmation. */
+  function reclaim() {
+    const paths = safeItems.map((a) => a.path);
+    if (!paths.length) return;
+    store.selected.clear();
+    paths.forEach((p) => store.selected.add(p));
+    store.cleaning = paths;
+  }
   const top = $derived([...store.all].sort((a, b) => b.size - a.size).slice(0, 10));
   const neverScanned = $derived(!store.scanning && !store.summary && !store.projects.length);
   const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0);
@@ -112,12 +120,20 @@
           <span class="secondary num">{pct(c.size)}% of total</span>
         </div>
       {/each}
-      <div class="stat card reclaim">
+      <button
+        type="button"
+        class="stat card reclaim"
+        disabled={!safeItems.length}
+        onclick={reclaim}
+        aria-label="Reclaimable {bytes(reclaimBytes)}: select {safeItems.length} safe items and review the clean"
+      >
         <span class="stat-icon"><Sparkles size={16} /></span>
         <h2 class="eyebrow">Reclaimable</h2>
         <strong class="num">{bytes(reclaimBytes)}</strong>
-        <span class="secondary">Caches and stale projects</span>
-      </div>
+        <span class="secondary">
+          {safeItems.length ? `Clean ${safeItems.length.toLocaleString()} safe items…` : "Nothing safe to delete"}
+        </span>
+      </button>
     </div>
 
     {#if top.length}
@@ -139,6 +155,8 @@
                 type="checkbox"
                 aria-label="Select {a.name}"
                 checked={store.selected.has(a.path)}
+                disabled={a.safety === "keep"}
+                title={a.safety === "keep" ? `Kept: ${a.safety_reason}` : undefined}
                 onchange={() => select(a.path)}
               />
             </li>
@@ -265,6 +283,40 @@
     border-radius: 8px;
     color: var(--fg-secondary);
     background: var(--bg-hover);
+  }
+  .reclaim {
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    align-items: stretch;
+    justify-content: flex-start;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    margin: 0;
+    background: var(--bg-card);
+    appearance: none;
+    cursor: pointer;
+    border: none;
+    transition:
+      box-shadow 150ms ease-out,
+      background-color 150ms ease-out;
+  }
+  .reclaim:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent-softer) 100%, var(--bg-card));
+    box-shadow:
+      0 0 0 1px var(--accent-fill),
+      var(--shadow-sm);
+  }
+  .reclaim:focus-visible {
+    outline: 2px solid var(--accent-fill);
+    outline-offset: 2px;
+  }
+  .reclaim:disabled {
+    cursor: default;
+  }
+  .reclaim:not(:disabled) .secondary {
+    color: var(--accent-text);
   }
   .reclaim strong {
     color: var(--accent-text);

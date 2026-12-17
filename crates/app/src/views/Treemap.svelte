@@ -204,6 +204,8 @@
           </button>
           <button
             class:primary={!store.selected.has(a.path)}
+            disabled={a.safety === "keep" && !store.selected.has(a.path)}
+            title={a.safety === "keep" ? `Kept: ${a.safety_reason}` : undefined}
             onclick={() => (store.selected.has(a.path) ? store.selected.delete(a.path) : store.selected.add(a.path))}
           >
             {store.selected.has(a.path) ? "Deselect" : "Select"}

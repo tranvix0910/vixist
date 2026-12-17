@@ -20,6 +20,8 @@
   let running = $state(false);
   let report = $state<CleanReport | null>(null);
   let error = $state<string | null>(null);
+  // Render at most this many rows per list; a 100k-item selection would freeze the sheet.
+  const CAP = 200;
   const plural = (n: number) => `${n.toLocaleString()} item${n === 1 ? "" : "s"}`;
 
   $effect(() => {
@@ -78,12 +80,13 @@
     {#if report.failed.length}
       <h2 class="error sub">{report.failed.length} failed</h2>
       <ul class="list">
-        {#each report.failed as f}
+        {#each report.failed.slice(0, CAP) as f}
           <li class="fail">
             <span class="truncate" title={f.path}>{f.path}</span>
             <span class="error secondary truncate" title={f.error}>{f.error}</span>
           </li>
         {/each}
+        {#if report.failed.length > CAP}<li class="secondary">and {(report.failed.length - CAP).toLocaleString()} more</li>{/if}
       </ul>
     {/if}
     <footer><button class="primary" onclick={onclose}>Done</button></footer>
@@ -93,7 +96,7 @@
         {#if permanent}<TriangleAlert size={22} />{:else}<Trash size={22} />{/if}
       </span>
       <div>
-        <h1 id="clean-title">Clean {plural(paths.length)}?</h1>
+        <h1 id="clean-title">Clean {plural(plan?.items.length ?? paths.length)}?</h1>
         {#if plan}
           <p class="muted">
             This frees <strong class="fg num">{bytes(plan.total_bytes)}</strong>{permanent
@@ -114,7 +117,7 @@
       </ul>
     {:else if plan}
       <ul class="list">
-        {#each plan.items as a (a.path)}
+        {#each plan.items.slice(0, CAP) as a (a.path)}
           <li>
             <ProviderIcon provider={a.provider} size={18} />
             <span class="what">
@@ -124,13 +127,29 @@
             <span class="num">{bytes(a.size)}</span>
           </li>
         {/each}
+        {#if plan.items.length > CAP}<li class="secondary">and {(plan.items.length - CAP).toLocaleString()} more</li>{/if}
       </ul>
+      {#if plan.review_count}
+        <div class="notice" role="note">
+          <TriangleAlert size={16} />
+          <span
+            >{plural(plan.review_count)} ({bytes(plan.review_bytes)}) {plan.review_count === 1 ? "needs" : "need"} a
+            review: slow to restore or possibly in use.</span
+          >
+        </div>
+      {/if}
       {#if plan.refused.length}
-        <p class="secondary">{plan.refused.length} selected path{plan.refused.length === 1 ? " is" : "s are"} protected and will be skipped:</p>
+        <p class="secondary">
+          {plan.refused.length} selected path{plan.refused.length === 1 ? " is" : "s are"} kept and will be skipped:
+        </p>
         <ul class="list">
-          {#each plan.refused as f (f.path)}
-            <li class="fail"><span class="truncate" title={f.path}>{f.path}</span><span class="error secondary truncate" title={f.error}>{f.error}</span></li>
+          {#each plan.refused.slice(0, CAP) as f (f.path)}
+            <li class="fail">
+              <span class="truncate" title={f.path}>{f.path}</span>
+              <span class="keep secondary truncate" title={f.error}>{f.error.replace(/^kept: /, "")}</span>
+            </li>
           {/each}
+          {#if plan.refused.length > CAP}<li class="secondary">and {(plan.refused.length - CAP).toLocaleString()} more</li>{/if}
         </ul>
       {/if}
 
@@ -289,6 +308,23 @@
     border-radius: var(--r-control);
     color: var(--danger);
     background: var(--danger-soft);
+  }
+  .notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding: 8px 12px;
+    border-radius: var(--r-control);
+    color: var(--review-text);
+    background: color-mix(in srgb, var(--review-text) 14%, transparent);
+  }
+  .notice :global(svg) {
+    flex: none;
+    margin-top: 1px;
+  }
+  .keep {
+    color: var(--keep-text);
   }
   .warning label {
     display: flex;

@@ -1,44 +1,50 @@
 <script lang="ts">
-  // Sortable, filterable artifact table in the macOS list style. Only the visible rows are
-  // rendered (fixed row height), so 10k+ items scroll smoothly.
+  // Sortable artifact table in the macOS list style. Only the visible rows are rendered (fixed
+  // row height), so 10k+ items scroll smoothly. Repeated hits per project collapse into an
+  // expandable group row; `byProject` shows one expandable row per project root.
   // Selection: click selects one row, Cmd/Ctrl-click toggles, Shift-click selects a range.
-  // Keys: arrows move (Shift extends), Space toggles, Cmd/Ctrl+A selects all, Escape clears,
-  // Enter reveals, Cmd/Ctrl+Backspace or Delete cleans the selection.
+  // A group row selects all its items. Keep items can never be selected.
+  // Keys: arrows move (Shift extends), Right/Left expand/collapse, Space toggles, Cmd/Ctrl+A
+  // selects all, Escape clears, Enter reveals (or expands a group), Cmd/Ctrl+Backspace or
+  // Delete cleans the selection.
+  import { SvelteSet } from "svelte/reactivity";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
+  import FolderCode from "@lucide/svelte/icons/folder-code";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
   import Trash from "@lucide/svelte/icons/trash";
   import type { Artifact } from "../lib/api";
   import { revealPath } from "../lib/api";
   import { store } from "../lib/store.svelte";
   import { ago, bytes } from "../lib/format";
+  import { byProject as groupByProject, flatten, isGroup, repeats, sortEntries, type Entry, type SortKey } from "../lib/group";
   import { providerStyle } from "../lib/providers";
   import ProviderIcon from "./ProviderIcon.svelte";
   import Menu, { type MenuItem } from "./Menu.svelte";
 
   let {
     items,
-    query = "",
-    provider = "",
-    staleOnly = false,
-  }: { items: Artifact[]; query?: string; provider?: string; staleOnly?: boolean } = $props();
+    total = items.length,
+    byProject = false,
+  }: { items: Artifact[]; total?: number; byProject?: boolean } = $props();
 
   const ROW = 28;
-  const cols = [
+  const cols: { key: SortKey; label: string }[] = [
     { key: "name", label: "Name" },
     { key: "provider", label: "Provider" },
     { key: "size", label: "Size" },
     { key: "version", label: "Version" },
     { key: "path", label: "Path" },
     { key: "last_used", label: "Last used" },
-    { key: "stale", label: "Status" },
-  ] as const;
-  type Key = (typeof cols)[number]["key"];
+    { key: "safety", label: "Status" },
+  ];
+  const SAFETY = { safe: "Safe", review: "Review", keep: "Keep" } as const;
 
   const REVEAL = navigator.userAgent.includes("Windows") ? "Show in Explorer" : "Reveal in Finder";
   const uid = Math.random().toString(36).slice(2, 8);
 
-  let sortKey = $state<Key>("size");
+  let sortKey = $state<SortKey>("size");
   let desc = $state(true);
   let scrollTop = $state(0);
   let height = $state(400);
@@ -47,49 +53,45 @@
   let anchor = -1;
   let cursor = $state(-1);
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const expanded = new SvelteSet<string>();
 
-  const rows = $derived.by(() => {
-    const q = query.trim().toLowerCase();
-    const out = items.filter(
-      (a) =>
-        (!provider || a.provider === provider) &&
-        (!staleOnly || a.stale) &&
-        (!q || a.name.toLowerCase().includes(q) || a.path.toLowerCase().includes(q)),
-    );
-    const k = sortKey;
-    const dir = desc ? -1 : 1;
-    return out.sort((a, b) => {
-      const x = a[k] ?? "";
-      const y = b[k] ?? "";
-      return (x < y ? -1 : x > y ? 1 : 0) * dir;
-    });
-  });
+  const entries = $derived(sortEntries(byProject ? groupByProject(items) : repeats(items), sortKey, desc));
+  const rows = $derived(flatten(entries, expanded));
   const start = $derived(Math.max(0, Math.floor(scrollTop / ROW) - 5));
   const visible = $derived(rows.slice(start, start + Math.ceil(height / ROW) + 10));
-  const selectedHere = $derived(rows.filter((a) => store.selected.has(a.path)));
-  const allChecked = $derived(rows.length > 0 && selectedHere.length === rows.length);
+  const selectable = $derived(items.filter((a) => a.safety !== "keep"));
+  const selectedHere = $derived(selectable.filter((a) => store.selected.has(a.path)));
+  const allChecked = $derived(selectable.length > 0 && selectedHere.length === selectable.length);
   const someChecked = $derived(selectedHere.length > 0 && !allChecked);
   const sizeOf = (list: Artifact[]) => bytes(list.reduce((s, a) => s + a.size, 0));
+
+  /** Artifacts a row stands for that may be selected (never Keep). */
+  const targets = (e: Entry) => (isGroup(e) ? e.items : [e]).filter((a) => a.safety !== "keep");
+  const isSel = (e: Entry) => {
+    const t = targets(e);
+    return t.length > 0 && t.every((a) => store.selected.has(a.path));
+  };
+  const isPartial = (e: Entry) => isGroup(e) && !isSel(e) && e.items.some((a) => store.selected.has(a.path));
 
   // Keep the cursor valid when filters change.
   $effect(() => {
     if (cursor >= rows.length) cursor = rows.length - 1;
   });
 
-  function sort(k: Key) {
+  function sort(k: SortKey) {
     if (sortKey === k) desc = !desc;
-    else [sortKey, desc] = [k, k === "size" || k === "last_used" || k === "stale"];
+    else [sortKey, desc] = [k, k === "size" || k === "last_used" || k === "safety"];
   }
 
-  const has = (i: number) => store.selected.has(rows[i].path);
   function setRange(from: number, to: number, on: boolean) {
     const [a, b] = [Math.min(from, to), Math.max(from, to)];
-    for (let j = a; j <= b; j++) on ? store.selected.add(rows[j].path) : store.selected.delete(rows[j].path);
+    for (let j = a; j <= b; j++)
+      for (const t of targets(rows[j].e)) on ? store.selected.add(t.path) : store.selected.delete(t.path);
   }
 
   /** Toggle one row; Shift extends from the anchor (the checkbox behaviour). */
   function toggle(i: number, shift: boolean) {
-    const on = !has(i);
+    const on = !isSel(rows[i].e);
     shift && anchor >= 0 ? setRange(anchor, i, on) : setRange(i, i, on);
     anchor = cursor = i;
   }
@@ -104,14 +106,19 @@
       cursor = i;
     } else {
       store.selected.clear();
-      store.selected.add(rows[i].path);
+      setRange(i, i, true);
       anchor = cursor = i;
     }
   }
 
   function toggleAll() {
     const on = !allChecked;
-    for (const a of rows) on ? store.selected.add(a.path) : store.selected.delete(a.path);
+    for (const a of selectable) on ? store.selected.add(a.path) : store.selected.delete(a.path);
+  }
+
+  function expand(i: number, open: boolean) {
+    const e = rows[i]?.e;
+    if (e && isGroup(e)) open ? expanded.add(e.key) : expanded.delete(e.key);
   }
 
   function moveTo(i: number, extend: boolean) {
@@ -129,7 +136,7 @@
     else if (y + ROW > body.scrollTop + height) body.scrollTop = y + ROW - height;
   }
 
-  const reveal = (a: Artifact) => revealPath(a.path).catch((e) => (store.error = String(e)));
+  const reveal = (path: string) => revealPath(path).catch((e) => (store.error = String(e)));
   const clean = (paths: string[]) => paths.length && (store.cleaning = paths);
 
   function keydown(e: KeyboardEvent) {
@@ -144,21 +151,31 @@
       Home: 0,
       End: rows.length - 1,
     };
+    const cur = rows[cursor]?.e;
     if (e.key in go) {
       e.preventDefault();
       moveTo(go[e.key], e.shiftKey);
+    } else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && cur) {
+      e.preventDefault();
+      if (isGroup(cur)) expand(cursor, e.key === "ArrowRight");
+      else if (e.key === "ArrowLeft" && rows[cursor].depth > 0) {
+        // Jump to the parent group row.
+        let j = cursor;
+        while (j > 0 && rows[j].depth >= rows[cursor].depth) j--;
+        moveTo(j, false);
+      }
     } else if (e.key === " " && cursor >= 0) {
       e.preventDefault();
       toggle(cursor, e.shiftKey);
     } else if (mod && e.key.toLowerCase() === "a") {
       e.preventDefault();
-      for (const a of rows) store.selected.add(a.path);
+      for (const a of selectable) store.selected.add(a.path);
     } else if (e.key === "Escape" && store.selected.size) {
       e.preventDefault();
       store.selected.clear();
-    } else if (e.key === "Enter" && cursor >= 0) {
+    } else if (e.key === "Enter" && cur) {
       e.preventDefault();
-      reveal(rows[cursor]);
+      isGroup(cur) ? expand(cursor, !expanded.has(cur.key)) : reveal(cur.path);
     } else if ((mod && e.key === "Backspace") || e.key === "Delete") {
       e.preventDefault();
       clean(selectedHere.map((a) => a.path));
@@ -171,28 +188,28 @@
   }
 
   function openMenu(i: number, x: number, y: number) {
-    const a = rows[i];
+    const e = rows[i].e;
     // Like Finder: right-clicking outside the selection targets just that row.
-    if (!has(i)) {
+    if (!isSel(e)) {
       store.selected.clear();
-      store.selected.add(a.path);
+      setRange(i, i, true);
       anchor = i;
     }
     cursor = i;
-    const targets = selectedHere.length ? selectedHere : [a];
-    const n = targets.length;
+    const paths = selectedHere.map((a) => a.path);
+    const n = paths.length;
     menu = {
       x,
       y,
       items: [
-        { label: REVEAL, onselect: () => reveal(a) },
-        { label: "Copy Path", onselect: () => navigator.clipboard?.writeText(a.path) },
-        { separator: true },
-        {
-          label: n > 1 ? `Clean ${n} Items…` : "Clean…",
-          danger: true,
-          onselect: () => clean(targets.map((t) => t.path)),
-        },
+        { label: REVEAL, onselect: () => reveal(e.path) },
+        { label: "Copy Path", onselect: () => navigator.clipboard?.writeText(e.path) },
+        ...(n
+          ? [
+              { separator: true } as const,
+              { label: n > 1 ? `Clean ${n} Items…` : "Clean…", danger: true, onselect: () => clean(paths) },
+            ]
+          : []),
       ],
     };
   }
@@ -200,7 +217,7 @@
 
 <div
   class="table card"
-  role="grid"
+  role="treegrid"
   tabindex="0"
   aria-rowcount={rows.length + 1}
   aria-multiselectable="true"
@@ -217,6 +234,7 @@
         aria-label="Select all"
         checked={allChecked}
         indeterminate={someChecked}
+        disabled={!selectable.length}
         onchange={toggleAll}
       />
     </span>
@@ -243,19 +261,24 @@
     onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
   >
     <div style:height="{rows.length * ROW}px" style:position="relative">
-      {#each visible as a, k (a.path)}
+      {#each visible as { e: a, depth }, k (isGroup(a) ? a.key : a.path)}
         {@const i = start + k}
+        {@const g = isGroup(a) ? a : null}
+        {@const sel = isSel(a)}
+        {@const canClean = targets(a).length > 0}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <div
           id="{uid}-r{i}"
           class="row"
           class:alt={i % 2 === 1}
-          class:sel={store.selected.has(a.path)}
+          class:sel
           class:cursor={cursor === i}
           role="row"
           tabindex="-1"
           aria-rowindex={i + 2}
-          aria-selected={store.selected.has(a.path)}
+          aria-level={depth + 1}
+          aria-expanded={g ? expanded.has(g.key) : undefined}
+          aria-selected={sel}
           style:transform="translateY({i * ROW}px)"
           onclick={(e) => click(i, e)}
           oncontextmenu={(e) => {
@@ -268,7 +291,10 @@
               type="checkbox"
               tabindex="-1"
               aria-label="Select {a.name}"
-              checked={store.selected.has(a.path)}
+              checked={sel}
+              indeterminate={isPartial(a)}
+              disabled={!canClean}
+              title={canClean ? undefined : "Kept items cannot be cleaned"}
               onclick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -276,16 +302,39 @@
               }}
             />
           </span>
-          <span role="gridcell" class="name">
-            <ProviderIcon provider={a.provider} size={18} />
+          <span role="gridcell" class="name" style:padding-left="{depth * 18}px">
+            {#if g}
+              <button
+                class="plain disclose"
+                tabindex="-1"
+                aria-label="{expanded.has(g.key) ? 'Collapse' : 'Expand'} {g.name}"
+                onclick={(e) => {
+                  e.stopPropagation();
+                  expand(i, !expanded.has(g.key));
+                }}
+                ><ChevronRight size={13} strokeWidth={2.25} class={expanded.has(g.key) ? "open" : ""} /></button
+              >
+            {/if}
+            {#if g?.project}<FolderCode size={18} class="folder" />{:else}<ProviderIcon provider={a.provider} size={18} />{/if}
             <span class="truncate" title={a.name}>{a.name}</span>
           </span>
-          <span role="gridcell" class="truncate muted">{providerStyle(a.provider).label}</span>
+          <span role="gridcell" class="truncate muted"
+            >{g && !g.provider ? `${g.items.length.toLocaleString()} items` : providerStyle(a.provider).label}</span
+          >
           <span role="gridcell" class="num">{bytes(a.size)}</span>
-          <span role="gridcell" class="truncate muted">{a.version ?? ""}</span>
+          <span role="gridcell" class="truncate muted">{isGroup(a) ? "" : (a.version ?? "")}</span>
           <span role="gridcell" class="truncate muted" title={a.path}>{a.path}</span>
           <span role="gridcell" class="muted">{ago(a.last_used)}</span>
-          <span role="gridcell">{#if a.stale}<span class="capsule">Stale</span>{/if}</span>
+          <span role="gridcell" class="status">
+            {#if g}
+              <span class="capsule {a.safety}" title="Worst level in this group">{SAFETY[a.safety]}</span>
+            {:else if !isGroup(a)}
+              <span class="capsule {a.safety}" title={a.safety_reason} {...{ "aria-description": a.safety_reason }}
+                >{SAFETY[a.safety]}</span
+              >
+            {/if}
+            {#if a.stale}<span class="capsule">Stale</span>{/if}
+          </span>
           <span role="gridcell" class="actions">
             <button
               class="plain icon"
@@ -294,32 +343,35 @@
               title={REVEAL}
               onclick={(e) => {
                 e.stopPropagation();
-                reveal(a);
+                reveal(a.path);
               }}><FolderOpen size={15} /></button
             >
-            <button
-              class="plain icon"
-              tabindex="-1"
-              aria-label="Clean {a.name}"
-              title="Clean…"
-              onclick={(e) => {
-                e.stopPropagation();
-                clean([a.path]);
-              }}><Trash size={15} /></button
-            >
+            {#if canClean}
+              <button
+                class="plain icon"
+                tabindex="-1"
+                aria-label="Clean {a.name}"
+                title="Clean…"
+                onclick={(e) => {
+                  e.stopPropagation();
+                  clean(targets(a).map((t) => t.path));
+                }}><Trash size={15} /></button
+              >
+            {/if}
           </span>
         </div>
       {/each}
     </div>
     {#if !rows.length}
       <div class="empty">
-        <p>{items.length ? "No matching items" : "Nothing here yet"}</p>
-        <p class="secondary">{items.length ? "Try a different search or filter." : "Run a scan to fill this list."}</p>
+        <p>{total ? "No matching items" : "Nothing here yet"}</p>
+        <p class="secondary">{total ? "Try a different search or filter." : "Run a scan to fill this list."}</p>
       </div>
     {/if}
   </div>
   <footer class="secondary" role="status">
-    {rows.length.toLocaleString()} items, {sizeOf(rows)}
+    {items.length.toLocaleString()} items, {sizeOf(items)}
+    {#if items.length < total}({(total - items.length).toLocaleString()} hidden by filters){/if}
     {#if selectedHere.length}· {selectedHere.length.toLocaleString()} selected, {sizeOf(selectedHere)}{/if}
   </footer>
 </div>
@@ -338,7 +390,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 20px minmax(140px, 2.2fr) 84px 72px 72px minmax(150px, 3fr) 72px 52px 60px;
+    grid-template-columns: 20px minmax(140px, 2.2fr) 84px 72px 72px minmax(150px, 3fr) 72px 104px 60px;
     gap: 10px;
     align-items: center;
     height: 28px;
@@ -388,6 +440,29 @@
     align-items: center;
     gap: 8px;
     min-width: 0;
+  }
+  .status {
+    display: flex;
+    gap: 4px;
+  }
+  .disclose {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 18px;
+    margin-right: -4px;
+    padding: 0;
+    color: var(--fg-secondary);
+  }
+  .disclose :global(svg) {
+    transition: transform var(--t-fast) var(--ease);
+  }
+  .disclose :global(svg.open) {
+    transform: rotate(90deg);
+  }
+  .name :global(.folder) {
+    flex: none;
+    color: var(--fg-secondary);
   }
   .sort {
     width: 100%;

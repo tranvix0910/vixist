@@ -62,8 +62,9 @@ pub fn plan(artifacts: &[Artifact], opts: &CleanOpts) -> CleanPlan {
         permanent: opts.permanent,
         ..CleanPlan::default()
     };
+    let mut seen = std::collections::HashSet::new();
     for a in artifacts {
-        if out.items.iter().any(|i| i.path == a.path) {
+        if !seen.insert(&a.path) {
             continue;
         }
         let why = protected_reason(&a.path)
@@ -93,9 +94,10 @@ pub fn plan(artifacts: &[Artifact], opts: &CleanOpts) -> CleanPlan {
 pub fn plan_paths(paths: &[PathBuf], known: &[Artifact], opts: &CleanOpts) -> CleanPlan {
     let mut found = Vec::new();
     let mut unknown = Vec::new();
+    let by_path: std::collections::HashMap<_, _> = known.iter().map(|a| (&a.path, a)).collect();
     for p in paths {
-        match known.iter().find(|a| &a.path == p) {
-            Some(a) => found.push(a.clone()),
+        match by_path.get(p) {
+            Some(a) => found.push((*a).clone()),
             None => unknown.push(CleanFailure {
                 path: p.clone(),
                 error: "not a detected artifact".into(),

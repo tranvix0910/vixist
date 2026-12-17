@@ -1,6 +1,7 @@
 <script lang="ts" module>
   export type MenuItem =
     | { separator: true }
+    | { heading: string; separator?: false; label?: undefined }
     | {
         separator?: false;
         label: string;
@@ -8,6 +9,8 @@
         checked?: boolean;
         danger?: boolean;
         disabled?: boolean;
+        /** Leave the menu open after selecting (multi-select filters). */
+        keep?: boolean;
       };
 </script>
 
@@ -28,7 +31,7 @@
   let el: HTMLDivElement;
   let left = $state(0);
   let top = $state(0);
-  const checkable = $derived(items.some((i) => !i.separator && i.checked !== undefined));
+  const checkable = $derived(items.some((i) => !i.separator && i.label !== undefined && i.checked !== undefined));
 
   const buttons = () => [...el.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
 
@@ -81,6 +84,8 @@
   {#each items as item}
     {#if item.separator}
       <div class="sep" role="separator"></div>
+    {:else if item.label === undefined}
+      <div class="heading" role="presentation">{item.heading}</div>
     {:else}
       <button
         role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
@@ -88,7 +93,7 @@
         class:danger-text={item.danger}
         disabled={item.disabled}
         onclick={() => {
-          onclose();
+          if (!item.keep) onclose();
           item.onselect();
         }}
       >
@@ -109,6 +114,14 @@
     background: var(--glass-bg-strong);
     animation: pop var(--t-fast) var(--ease);
     outline: none;
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
+  }
+  .heading {
+    padding: 4px 10px 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--fg-secondary);
   }
   button {
     display: flex;
