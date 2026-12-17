@@ -40,7 +40,7 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 - [x] [#23](https://github.com/tranvix0910/vixist/issues/23) Build overview dashboard
 - [x] [#24](https://github.com/tranvix0910/vixist/issues/24) Build provider and project list views
 - [x] [#25](https://github.com/tranvix0910/vixist/issues/25) Add disk usage treemap
-- [ ] [#26](https://github.com/tranvix0910/vixist/issues/26) Build clean flow
+- [x] [#26](https://github.com/tranvix0910/vixist/issues/26) Build clean flow
 - [ ] [#27](https://github.com/tranvix0910/vixist/issues/27) Add settings screen
 - [ ] [#34](https://github.com/tranvix0910/vixist/issues/34) Handle macOS Full Disk Access
 

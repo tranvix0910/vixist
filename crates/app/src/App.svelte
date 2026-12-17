@@ -4,6 +4,13 @@
   import Overview from "./views/Overview.svelte";
   import ListView from "./views/ListView.svelte";
   import Treemap from "./views/Treemap.svelte";
+  import CleanDialog from "./components/CleanDialog.svelte";
+  import { bytes } from "./lib/format";
+
+  let cleaning = $state<string[] | null>(null);
+  const selectedBytes = $derived(
+    store.all.reduce((s, a) => (store.selected.has(a.path) ? s + a.size : s), 0),
+  );
 
   onMount(() => void store.init());
 </script>
@@ -35,7 +42,15 @@
       <h1>{store.view}</h1>
       <p class="muted">Coming soon.</p>
     {/if}
+    {#if store.selected.size}
+      <div class="selbar" role="region" aria-label="Selection">
+        <span>{store.selected.size.toLocaleString()} selected, {bytes(selectedBytes)}</span>
+        <button onclick={() => store.selected.clear()}>Clear</button>
+        <button class="primary" onclick={() => (cleaning = [...store.selected])}>Clean...</button>
+      </div>
+    {/if}
   </main>
+  {#if cleaning}<CleanDialog paths={cleaning} onclose={() => (cleaning = null)} />{/if}
 </div>
 
 <style>
@@ -68,6 +83,19 @@
   nav button.active {
     background: var(--bg-active);
     font-weight: 500;
+  }
+  .selbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-side);
+  }
+  .selbar span {
+    margin-right: auto;
   }
   main {
     display: flex;
