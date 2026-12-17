@@ -25,7 +25,7 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 
 - [ ] [#12](https://github.com/tranvix0910/vixist/issues/12) Add npm global packages and cache provider
 - [ ] [#13](https://github.com/tranvix0910/vixist/issues/13) Add pnpm, yarn and bun store/cache providers
-- [ ] [#14](https://github.com/tranvix0910/vixist/issues/14) Add Terraform plugin cache provider
+- [x] [#14](https://github.com/tranvix0910/vixist/issues/14) Add Terraform plugin cache provider
 - [ ] [#15](https://github.com/tranvix0910/vixist/issues/15) Add Cargo and rustup provider
 - [ ] [#16](https://github.com/tranvix0910/vixist/issues/16) Add pip and uv cache provider
 - [ ] [#17](https://github.com/tranvix0910/vixist/issues/17) Add SQLite scan cache with incremental rescan
