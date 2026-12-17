@@ -1,11 +1,18 @@
 // App-wide state: artifacts from list_global + scans, scan progress, selection and settings.
 
-import { SvelteSet } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import * as api from "./api";
-import type { Artifact, ScanProgress, ScanSummary, Settings } from "./api";
+import type { Artifact, ManagerInfo, Operation, OpLine, OpRecord, ScanProgress, ScanSummary, Settings } from "./api";
 
-export const views = ["Overview", "Projects", "Global & caches", "Treemap", "Settings"] as const;
+export const views = ["Overview", "Projects", "Global & caches", "Packages", "Treemap", "Settings"] as const;
 export type View = (typeof views)[number];
+
+/** A package operation the user confirmed, until its op://done arrives. */
+export interface Job {
+  op: Operation;
+  command_line: string;
+  running: boolean;
+}
 
 class Store {
   view = $state<View>("Overview");
@@ -26,6 +33,25 @@ class Store {
   /** True while list_global runs; it can take many seconds. */
   loadingGlobal = $state(false);
 
+  /** Package managers from list_managers; null until loaded. */
+  managers = $state.raw<ManagerInfo[] | null>(null);
+  /** Manager shown in the Packages view. */
+  manager = $state("");
+  /** Queued and running package operations by id. */
+  jobs = new SvelteMap<string, Job>();
+  /** Bumped when an operation finishes so package lists reload. */
+  revision = $state(0);
+  /** Finished operations, newest first; null until operation_history loaded. */
+  history = $state.raw<OpRecord[] | null>(null);
+  activityOpen = $state(false);
+  /** Last finished operation, shown as a toast. */
+  toast = $state<OpRecord | null>(null);
+  /** Output lines of queued and running jobs. Read `logTick` to react to new lines. */
+  logs = new Map<string, OpLine[]>();
+  logTick = $state(0);
+  #logFrame = 0;
+  #toastTimer = 0;
+
   // Found events can arrive by the thousand; batch them into one array update per frame.
   #buffer: Artifact[] = [];
   #frame = 0;
@@ -42,6 +68,22 @@ class Store {
         this.summary = s;
         this.scanning = false;
       }),
+      api.onOpStarted((id) => {
+        const j = this.jobs.get(id);
+        if (j) this.jobs.set(id, { ...j, running: true });
+      }),
+      api.onOpLine((l) => {
+        const log = this.logs.get(l.id);
+        if (!log) return;
+        // shortcut: keeps the last 5000 lines per job, enough for any install log we have seen.
+        if (log.push(l) > 5000) log.shift();
+        // Output can arrive in bursts; repaint once per frame.
+        this.#logFrame ||= requestAnimationFrame(() => {
+          this.#logFrame = 0;
+          this.logTick++;
+        });
+      }),
+      api.onOpDone((r) => this.#opDone(r)),
     ]);
     // Independent loads: the global listing can take many seconds, and a settings
     // failure must not hide the artifact lists.
@@ -81,6 +123,53 @@ class Store {
     this.global = this.global.filter((a) => !gone.has(a.path));
     paths.forEach((p) => this.selected.delete(p));
     await this.#loadGlobal();
+  }
+
+  async loadManagers() {
+    await this.#try(async () => {
+      this.managers = (await api.listManagers()).filter((m) => m.available);
+      if (!this.managers.some((m) => m.id === this.manager)) this.manager = this.managers[0]?.id ?? "";
+    });
+  }
+
+  /** Queue confirmed operations; `lines` are their previewed command lines. */
+  async run(ops: Operation[], lines: string[]) {
+    ops.forEach((op, i) => {
+      this.jobs.set(op.id, { op, command_line: lines[i], running: false });
+      this.logs.set(op.id, []);
+    });
+    for (const op of ops) {
+      try {
+        await api.runOperation(op);
+      } catch (e) {
+        this.jobs.delete(op.id);
+        this.logs.delete(op.id);
+        this.error = String(e);
+      }
+    }
+  }
+
+  /** Job for `manager:name`, if one is queued or running. */
+  jobFor(manager: string, name: string): Job | undefined {
+    for (const j of this.jobs.values()) if (j.op.package.manager === manager && j.op.package.name === name) return j;
+  }
+
+  async loadHistory() {
+    await this.#try(async () => (this.history = await api.operationHistory()));
+  }
+
+  async cancel(id: string) {
+    await this.#try(() => api.cancelOperation(id));
+  }
+
+  #opDone(r: OpRecord) {
+    if (!this.jobs.delete(r.id)) return;
+    this.logs.delete(r.id);
+    this.history = [r, ...(this.history ?? []).filter((h) => h.id !== r.id)];
+    this.toast = r;
+    clearTimeout(this.#toastTimer);
+    this.#toastTimer = window.setTimeout(() => (this.toast = null), 6000);
+    this.revision++;
   }
 
   #flush() {

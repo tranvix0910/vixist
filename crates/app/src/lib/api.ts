@@ -111,29 +111,27 @@ export const onProgress = (cb: (p: ScanProgress) => void): Promise<UnlistenFn> =
 export const onDone = (cb: (s: ScanSummary) => void): Promise<UnlistenFn> =>
   listen<ScanSummary>(EVENTS.done, (e) => cb(e.payload));
 
-// Package management (M6). Mirrors src-tauri/src/packages.rs and vixist_core::package.
+// ---------- Package management (M6) ----------
+// Local shim until #48 lands on main; names follow the issue. Types mirror vixist-core
+// package.rs and job.rs.
 
 export type OpKind = "install" | "uninstall" | "upgrade" | "purge";
 
 export interface PackageRef {
   manager: string;
   name: string;
-  /** Exact version to install; null means latest. */
   version?: string | null;
-  /** Homebrew cask instead of formula. */
   cask?: boolean;
-}
-
-export interface OpRequest {
-  op: OpKind;
-  package: PackageRef;
 }
 
 export interface ManagerInfo {
   id: string;
   display_name: string;
   available: boolean;
-  supports: OpKind[];
+  /** Operations this manager supports. */
+  ops: OpKind[];
+  /** Chocolatey: operations run elevated through UAC. */
+  needs_elevation: boolean;
 }
 
 export interface InstalledPackage {
@@ -141,13 +139,11 @@ export interface InstalledPackage {
   name: string;
   version: string | null;
   latest: string | null;
-  /** On-disk bytes, 0 when unknown. */
   size: number;
   path: string | null;
 }
 
-export interface OutdatedPackage {
-  manager: string;
+export interface Outdated {
   name: string;
   current: string;
   latest: string;
@@ -159,21 +155,21 @@ export interface SearchHit {
   description: string | null;
 }
 
-export interface OpPreview {
-  /** Exact command that will run. Empty when protected_reason is set. */
-  command_line: string;
-  needs_elevation: boolean;
-  protected_reason: string | null;
+export interface Operation {
+  id: string;
+  op: OpKind;
+  package: PackageRef;
 }
 
-export type OpOutcome = "succeeded" | "failed" | "cancelled" | "timed_out";
+export type Stream = "stdout" | "stderr";
+export type Outcome = "succeeded" | "failed" | "cancelled" | "timed_out";
 
 export interface OpRecord {
   id: string;
   op: OpKind;
   package: PackageRef;
   command_line: string;
-  outcome: OpOutcome;
+  outcome: Outcome;
   exit_code: number | null;
   duration_ms: number;
   /** Unix seconds. */
@@ -183,34 +179,28 @@ export interface OpRecord {
 
 export interface OpLine {
   id: string;
-  stream: "stdout" | "stderr";
-  text: string;
+  stream: Stream;
+  line: string;
 }
 
-export interface OpDone {
-  id: string;
-  exit_code: number | null;
-  duration_ms: number;
-  cancelled: boolean;
-  timed_out: boolean;
-  error: string | null;
-}
-
-export const OP_EVENTS = { line: "op://line", done: "op://done" } as const;
+export const OP_EVENTS = { started: "op://started", line: "op://line", done: "op://done" } as const;
 
 export const listManagers = () => invoke<ManagerInfo[]>("list_managers");
 export const listPackages = (manager: string) => invoke<InstalledPackage[]>("list_packages", { manager });
-/** Outdated packages of one manager, or of every available manager when omitted. */
-export const listOutdated = (manager?: string) => invoke<OutdatedPackage[]>("list_outdated", { manager });
+export const listOutdated = (manager?: string) => invoke<Outdated[]>("list_outdated", { manager });
 export const searchPackages = (manager: string, query: string) =>
   invoke<SearchHit[]>("search_packages", { manager, query });
-export const previewOperation = (op: OpRequest) => invoke<OpPreview>("preview_operation", { op });
-/** Start an operation and return its id; output arrives through onOpLine / onOpDone. */
-export const runOperation = (op: OpRequest) => invoke<string>("run_operation", { op });
+/** Exact command line `op` will run (display only). Fails with the reason when the name is
+ * invalid, the operation unsupported or the package protected. */
+export const previewOperation = (op: Operation) => invoke<string>("preview_operation", { op });
+/** Queue `op`; output streams through the op:// events, keyed by `op.id`. */
+export const runOperation = (op: Operation) => invoke<void>("run_operation", { op });
 export const cancelOperation = (id: string) => invoke<boolean>("cancel_operation", { id });
 export const operationHistory = () => invoke<OpRecord[]>("operation_history");
 
+export const onOpStarted = (cb: (id: string) => void): Promise<UnlistenFn> =>
+  listen<{ id: string }>(OP_EVENTS.started, (e) => cb(e.payload.id));
 export const onOpLine = (cb: (l: OpLine) => void): Promise<UnlistenFn> =>
   listen<OpLine>(OP_EVENTS.line, (e) => cb(e.payload));
-export const onOpDone = (cb: (d: OpDone) => void): Promise<UnlistenFn> =>
-  listen<OpDone>(OP_EVENTS.done, (e) => cb(e.payload));
+export const onOpDone = (cb: (r: OpRecord) => void): Promise<UnlistenFn> =>
+  listen<OpRecord>(OP_EVENTS.done, (e) => cb(e.payload));

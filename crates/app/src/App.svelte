@@ -5,6 +5,7 @@
   import FolderCode from "@lucide/svelte/icons/folder-code";
   import HardDrive from "@lucide/svelte/icons/hard-drive";
   import LayoutGrid from "@lucide/svelte/icons/layout-grid";
+  import Package from "@lucide/svelte/icons/package";
   import Settings from "@lucide/svelte/icons/settings";
   import X from "@lucide/svelte/icons/x";
   import { isTauri } from "./lib/api";
@@ -13,7 +14,10 @@
   import ListView from "./views/ListView.svelte";
   import Treemap from "./views/Treemap.svelte";
   import SettingsView from "./views/Settings.svelte";
+  import Packages from "./views/Packages.svelte";
   import CleanDialog from "./components/CleanDialog.svelte";
+  import ActivityPanel from "./components/ActivityPanel.svelte";
+  import ActivityToast from "./components/ActivityToast.svelte";
   import { bytes } from "./lib/format";
 
   // SF Symbols "regular" weight is close to a 1.75 stroke at 16px.
@@ -26,6 +30,7 @@
         { view: "Overview", icon: ChartPie },
         { view: "Projects", icon: FolderCode },
         { view: "Global & caches", icon: HardDrive },
+        { view: "Packages", icon: Package },
       ],
     },
     {
@@ -103,12 +108,17 @@
         <ListView title="Projects" items={store.projects} />
       {:else if store.view === "Global & caches"}
         <ListView title="Global & caches" items={store.global} />
+      {:else if store.view === "Packages"}
+        <Packages />
       {:else if store.view === "Treemap"}
         <Treemap />
       {:else if store.settings}
         <SettingsView />
       {/if}
     {/key}
+
+    {#if store.activityOpen}<ActivityPanel />{/if}
+    {#if store.toast && !store.activityOpen}<ActivityToast />{/if}
 
     {#if store.selected.size}
       <div class="selbar glass" role="region" aria-label="Selection">
