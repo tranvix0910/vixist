@@ -126,7 +126,10 @@ fn global_root() -> Option<PathBuf> {
 
 /// True when a file can be created in `dir` (owner and ACLs both count).
 fn writable(dir: &Path) -> bool {
-    let probe = dir.join(format!(".vixist-write-check-{}", std::process::id()));
+    // Unique per call: concurrent probes in one process must not collide on create_new.
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let probe = dir.join(format!(".vixist-write-check-{}-{n}", std::process::id()));
     let ok = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
