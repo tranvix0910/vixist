@@ -56,8 +56,18 @@ fn v1_cache() -> Option<PathBuf> {
 
 /// Yarn berry (v2+) global cache.
 fn berry_cache() -> Option<PathBuf> {
-    util::env_path(&["YARN_GLOBAL_FOLDER"], || util::home_join(".yarn/berry"))
-        .map(|g| g.join("cache"))
+    util::env_path(&["YARN_GLOBAL_FOLDER"], default_berry_folder).map(|g| g.join("cache"))
+}
+
+/// Berry's default globalFolder: `%LOCALAPPDATA%\Yarn\Berry` on Windows,
+/// `$XDG_DATA_HOME/yarn/berry` when set, else `~/.yarn/berry`.
+fn default_berry_folder() -> Option<PathBuf> {
+    if cfg!(windows) {
+        return dirs::data_local_dir().map(|d| d.join("Yarn").join("Berry"));
+    }
+    util::env_path(&["XDG_DATA_HOME"], || None)
+        .map(|d| d.join("yarn").join("berry"))
+        .or_else(|| util::home_join(".yarn/berry"))
 }
 
 #[cfg(test)]

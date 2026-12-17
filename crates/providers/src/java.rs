@@ -42,12 +42,17 @@ impl Provider for Java {
         if !maven && !gradle {
             return None;
         }
-        let mut dirs = vec!["build"];
-        if maven {
+        // Maven writes target/, Gradle build/; a Maven repo's build/ is often scripts.
+        let mut dirs = Vec::new();
+        if maven
+            && MAVEN_MARKERS
+                .iter()
+                .any(|m| dir.join("target").join(m).exists())
+        {
             dirs.push("target");
         }
         if gradle {
-            dirs.push(".gradle");
+            dirs.extend(["build", ".gradle"]);
         }
         let hits: Vec<_> = dirs
             .into_iter()
@@ -66,6 +71,9 @@ impl Provider for Java {
         (!hits.is_empty()).then_some(hits)
     }
 }
+
+/// Files Maven writes into `target/`; without one, `target/` may be a user folder.
+const MAVEN_MARKERS: &[&str] = &["maven-status", "classes", "maven-archiver"];
 
 /// GRADLE_USER_HOME, else `~/.gradle`.
 fn gradle_home() -> Option<PathBuf> {
@@ -127,11 +135,17 @@ mod tests {
 
     #[test]
     fn detects_maven_and_gradle_outputs() {
-        let dir = Path::new("/p");
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
         let all = ["build", "target", ".gradle", "src"];
+        // Maven: target/ only with a Maven marker, never build/.
+        assert!(Java
+            .detect_project(dir, &entries(&["pom.xml"], &all))
+            .is_none());
+        std::fs::create_dir_all(dir.join("target/maven-status")).unwrap();
         assert_eq!(
             names(Java.detect_project(dir, &entries(&["pom.xml"], &all))),
-            ["build", "target"]
+            ["target"]
         );
         assert_eq!(
             names(Java.detect_project(dir, &entries(&["build.gradle.kts"], &all))),

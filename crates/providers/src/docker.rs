@@ -37,7 +37,14 @@ impl Provider for Docker {
     fn native_clean_command(&self, artifact: &Artifact) -> Option<CleanCommand> {
         let path = artifact.path.to_str()?;
         let args: Vec<&str> = if let Some(id) = path.strip_prefix("docker:image/") {
-            vec!["image", "rm", id]
+            // `rm <id>` refuses an image with several tags; removing every tag removes
+            // the image without forcing past containers that use it.
+            let mut args = vec!["image", "rm"];
+            match artifact.name.contains(TAG_SEP) {
+                true => args.extend(artifact.name.split(TAG_SEP)),
+                false => args.push(id),
+            }
+            args
         } else if path == "docker:build-cache" {
             vec!["builder", "prune", "--force"]
         } else {
@@ -49,6 +56,9 @@ impl Provider for Docker {
         })
     }
 }
+
+/// Joins the `repo:tag` refs of an image with several tags in [`Artifact::name`].
+const TAG_SEP: &str = ", ";
 
 /// Stdout of `cmd` if it exits successfully within `timeout`. Kills it otherwise.
 fn run_with_timeout(cmd: &mut Command, timeout: Duration) -> Option<String> {
@@ -86,8 +96,10 @@ fn parse_df(json: &str) -> Vec<Artifact> {
         return Vec::new();
     };
     let list = |key: &str| doc[key].as_array().cloned().unwrap_or_default();
-    let mut out = Vec::new();
+    let mut out: Vec<Artifact> = Vec::new();
 
+    // `df` lists one row per tag; one artifact per image id, so paths stay unique.
+    let mut seen: Vec<(String, Vec<String>)> = Vec::new();
     for img in list("Images") {
         let (Some(id), repo, tag) = (
             str_of(&img, "ID"),
@@ -101,13 +113,28 @@ fn parse_df(json: &str) -> Vec<Artifact> {
             Some(r) if r != "<none>" => r.to_string(),
             _ => short.to_string(),
         };
+        let tag = tag.filter(|t| *t != "<none>");
+        // Only `repo:tag` pairs are refs `docker image rm` accepts; `<none>` rows are not.
+        let reference = repo
+            .filter(|r| *r != "<none>")
+            .zip(tag)
+            .map(|(r, t)| format!("{r}:{t}"));
+        if let Some(i) = seen.iter().position(|(s, _)| s == id) {
+            seen[i].1.extend(reference);
+            if seen[i].1.len() > 1 {
+                out[i].name = seen[i].1.join(TAG_SEP);
+                out[i].version = None;
+            }
+            continue;
+        }
+        seen.push((id.to_string(), reference.into_iter().collect()));
         // UniqueSize is what removing the image frees; layers shared with others stay.
         let size = str_of(&img, "UniqueSize")
             .or(str_of(&img, "Size"))
             .map_or(0, parse_size);
         out.push(artifact(
             name,
-            tag.filter(|t| *t != "<none>").map(String::from),
+            tag.map(String::from),
             format!("docker:image/{id}"),
             ArtifactKind::Package,
             Scope::Global,
@@ -224,6 +251,24 @@ mod tests {
         assert_eq!(a[2].path, PathBuf::from("docker:volume/pgdata"));
         assert_eq!(a[3].scope, Scope::Cache);
         assert_eq!(a[3].size, 2_001_500);
+    }
+
+    #[test]
+    fn one_artifact_per_image_id() {
+        let df = r#"{"Images":[
+          {"ID":"sha256:1","Repository":"a","Tag":"t1","Size":"1MB"},
+          {"ID":"sha256:1","Repository":"b","Tag":"t2","Size":"1MB"},
+          {"ID":"sha256:1","Repository":"<none>","Tag":"<none>","Size":"1MB"},
+          {"ID":"sha256:2","Repository":"c","Tag":"x","Size":"1MB"}
+        ]}"#;
+        let a = parse_df(df);
+        assert_eq!(a.len(), 2);
+        assert_eq!(a[0].name, "a:t1, b:t2");
+        assert_eq!(a[0].size, 1_000_000);
+        let args = Docker.native_clean_command(&a[0]).unwrap().args;
+        assert_eq!(args, ["image", "rm", "a:t1", "b:t2"]);
+        let args = Docker.native_clean_command(&a[1]).unwrap().args;
+        assert_eq!(args, ["image", "rm", "sha256:2"]);
     }
 
     #[test]
