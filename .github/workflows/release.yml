@@ -87,6 +87,32 @@ jobs:
             echo "::warning::TAURI_SIGNING_PRIVATE_KEY not set: no updater artifacts or latest.json"
           fi
 
+      - name: Import Windows certificate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $conf = Get-Content "$env:RUNNER_TEMP/tauri.release.json" | ConvertFrom-Json
+          if ($env:WINDOWS_CERTIFICATE) {
+            $pfx = Join-Path $env:RUNNER_TEMP "cert.pfx"
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+            $password = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
+            $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+            Remove-Item $pfx
+            $win = @{ windows = @{
+              certificateThumbprint = $cert.Thumbprint
+              digestAlgorithm = "sha256"
+              timestampUrl = "http://timestamp.digicert.com"
+            } }
+            if ($conf.bundle) { $conf.bundle | Add-Member -NotePropertyName windows -NotePropertyValue $win.windows }
+            else { $conf | Add-Member -NotePropertyName bundle -NotePropertyValue $win }
+          } else {
+            Write-Output "::warning::WINDOWS_CERTIFICATE not set: installers are unsigned"
+          }
+          $conf | ConvertTo-Json -Depth 5 | Set-Content "$env:RUNNER_TEMP/tauri.release.json"
+
       - name: Build and upload installers
         uses: tauri-apps/tauri-action@v0
         env:

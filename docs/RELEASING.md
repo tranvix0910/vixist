@@ -95,3 +95,33 @@ Check a downloaded build:
 spctl -a -vvv -t install Vixist_*.dmg
 xcrun stapler validate Vixist_*.dmg
 ```
+
+### Windows code signing
+
+Signing needs an Authenticode code signing certificate (OV or EV) from a CA such as DigiCert, Sectigo or SSL.com, exported as a `.pfx` with its private key.
+
+| Secret | Value |
+|---|---|
+| `WINDOWS_CERTIFICATE` | Base64 of the `.pfx` file |
+| `WINDOWS_CERTIFICATE_PASSWORD` | Password of the `.pfx` |
+
+How to create them:
+
+1. Buy the certificate and export it with its private key as `.pfx` with a password (in `certmgr.msc`: **Personal > Certificates**, right-click > **All Tasks > Export**, choose **Yes, export the private key**).
+2. Base64-encode it and paste the output into `WINDOWS_CERTIFICATE`:
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("cert.pfx")) | Set-Clipboard
+   ```
+3. Put the `.pfx` password in `WINDOWS_CERTIFICATE_PASSWORD`.
+
+When `WINDOWS_CERTIFICATE` is set, the workflow imports it into the runner's `CurrentUser\My` store and passes its thumbprint to Tauri as `bundle.windows.certificateThumbprint` (SHA-256, timestamped by `http://timestamp.digicert.com`). Tauri then signs `vixist-app.exe`, the MSI and the NSIS installer. Without the secret the installers are unsigned and SmartScreen shows "Windows protected your PC" (**More info > Run anyway**).
+
+EV certificates and many newer OV certificates live on a hardware token or a cloud HSM and cannot be exported as `.pfx`. For those, drop the import step and set `bundle.windows.signCommand` in `tauri.conf.json` to the vendor's signing tool (for example Azure Trusted Signing or SSL.com eSigner); see the [Tauri Windows signing guide](https://v2.tauri.app/distribute/sign/windows/).
+
+A new certificate also needs some download reputation before SmartScreen stops warning. EV certificates get reputation right away.
+
+Check a downloaded build in PowerShell:
+
+```powershell
+Get-AuthenticodeSignature .\Vixist_*_x64_en-US.msi
+```
