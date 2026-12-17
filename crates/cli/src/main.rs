@@ -303,10 +303,15 @@ fn main() -> anyhow::Result<()> {
             if json {
                 println!("{}", serde_json::to_string_pretty(&rows)?);
             } else {
+                let s =
+                    |r: &serde_json::Value, k: &str| r[k].as_str().unwrap_or_default().to_owned();
                 for r in &rows {
                     println!(
                         "{}:{}  {} -> {}",
-                        r["manager"], r["name"], r["current"], r["latest"]
+                        s(r, "manager"),
+                        s(r, "name"),
+                        s(r, "current"),
+                        s(r, "latest")
                     );
                 }
                 eprintln!("{} outdated packages", rows.len());
