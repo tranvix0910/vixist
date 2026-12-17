@@ -70,7 +70,7 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 - [x] [#44](https://github.com/tranvix0910/vixist/issues/44) Homebrew package management
 - [x] [#45](https://github.com/tranvix0910/vixist/issues/45) Chocolatey package management with UAC elevation
 - [x] [#46](https://github.com/tranvix0910/vixist/issues/46) winget and scoop package management
-- [ ] [#47](https://github.com/tranvix0910/vixist/issues/47) pnpm, yarn, bun, cargo, uv and pipx management
+- [x] [#47](https://github.com/tranvix0910/vixist/issues/47) pnpm, yarn, bun, cargo, uv and pipx management
 - [ ] [#48](https://github.com/tranvix0910/vixist/issues/48) Tauri commands for package operations
 - [ ] [#49](https://github.com/tranvix0910/vixist/issues/49) Packages view: installed, updates and discover
 - [ ] [#50](https://github.com/tranvix0910/vixist/issues/50) Activity panel with live log and history
