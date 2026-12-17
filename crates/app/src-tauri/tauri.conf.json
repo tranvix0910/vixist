@@ -47,11 +47,14 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "macOS": {
+      "signingIdentity": "-"
+    }
   },
   "plugins": {
     "updater": {
-      "pubkey": "REPLACE_WITH_TAURI_UPDATER_PUBLIC_KEY",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEMzOTNFQTcxQUUyQjFGMjIKUldRaUh5dXVjZXFUd3diSW9maGJESDM2WldzNVhDVUtOdytRdzBmczRtTW0rZFYvcTJFS0JFTXAK",
       "endpoints": [
         "https://github.com/tranvix0910/vixist/releases/latest/download/latest.json"
       ],

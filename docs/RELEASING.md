@@ -1,39 +1,40 @@
 # Releasing
 
-Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a `v*` tag is pushed. The workflow:
+Releases are automated with [release-please](https://github.com/googleapis/release-please) and [`.github/workflows/release.yml`](../.github/workflows/release.yml).
 
-1. Creates a **draft** GitHub Release for the tag, with generated notes.
-2. Builds the desktop app with [`tauri-action`](https://github.com/tauri-apps/tauri-action) and uploads the installers:
-   - macOS: universal (Apple Silicon + Intel) `.dmg` and `.app.tar.gz`.
-   - Windows: `.msi` and NSIS `-setup.exe`.
-   - `latest.json` for the auto-updater (only when the updater key is set).
-3. Builds the `vx` CLI and uploads `vx-<tag>-aarch64-apple-darwin.tar.gz`, `vx-<tag>-x86_64-apple-darwin.tar.gz` and `vx-<tag>-x86_64-pc-windows-msvc.zip`.
+## How a release happens
 
-Every secret is optional. A missing secret skips that signing step, so the build still produces unsigned installers.
+1. Commits land on `main` using Conventional Commits. `feat:` bumps the minor version, `fix:` and `perf:` bump the patch version. While the version is 0.x, a breaking change (`feat!:` or a `BREAKING CHANGE:` footer) also bumps the minor version.
+2. On every push to `main`, release-please opens or updates a PR titled **chore(main): release X.Y.Z**. The PR updates `CHANGELOG.md` and sets the version in `Cargo.toml`, `crates/app/package.json` and `crates/app/src-tauri/tauri.conf.json`.
+3. **Merging that PR ships the release.** release-please tags `vX.Y.Z` and creates the GitHub Release. The workflow then:
+   - keeps the release as a draft while it builds;
+   - builds the desktop app with [`tauri-action`](https://github.com/tauri-apps/tauri-action):
+     - macOS: universal `.dmg` and `.app.tar.gz`
+     - Windows: `.msi` and NSIS `-setup.exe`
+     - signed updater bundles and `latest.json`
+   - builds the `vx` CLI for `aarch64-apple-darwin`, `x86_64-apple-darwin` and `x86_64-pc-windows-msvc`;
+   - publishes the release and marks it as latest. Installed apps then update themselves.
+   - updates the Homebrew tap [`tranvix0910/homebrew-tap`](https://github.com/tranvix0910/homebrew-tap). [`scripts/homebrew.sh`](../scripts/homebrew.sh) writes `Formula/vx.rb` and `Casks/vixist.rb` with the new version and sha256, `brew style` checks both files, and the job pushes them using the `HOMEBREW_TAP_DEPLOY_KEY` secret, a write deploy key that only works on the tap repo.
 
-## Cutting a release
+macOS builds are ad-hoc signed (`bundle.macOS.signingIdentity: "-"`). On Apple Silicon this replaces the "app is damaged" error with the normal "Open Anyway" prompt. Once the Apple secrets below are set, the Developer ID identity is used instead.
 
-1. Bump the version in **both** places, keeping them equal:
-   - `Cargo.toml`: `[workspace.package] version`
-   - `crates/app/src-tauri/tauri.conf.json`: `version`
-   - (optional) `crates/app/package.json`: `version`
-2. Run the checks locally (`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`) and commit: `chore: release v0.2.0`.
-3. Tag and push:
-   ```bash
-   git tag v0.2.0
-   git push origin main v0.2.0
-   ```
-4. Wait for the **Release** workflow to finish. Open the draft release, check that every asset is there, edit the notes and click **Publish**.
+Commits of type `docs`, `chore`, `ci`, `test`, `build` and `refactor` do not trigger a release on their own.
 
-The updater endpoint uses `releases/latest/download/latest.json`, so installed apps only see a release once it is published (drafts and pre-releases are ignored).
+## Rebuilding a release
 
-To redo a failed release, delete the draft release and the tag (`git push --delete origin v0.2.0`), fix the problem, and tag again.
+If a build fails, fix the problem on `main`. Then run **Actions > Release > Run workflow** with the existing tag (for example `v0.2.0`). This rebuilds the assets for that tag and publishes the release again. The rebuild uses the code at the tag, so a fix that needs new code means a new patch release.
+
+## CI on the release PR
+
+PRs that `GITHUB_TOKEN` creates do not trigger other workflows, so CI does not run on the release PR. The release PR only changes version files and the changelog, so this is usually fine. If you want CI there, create a fine-grained token with `contents` and `pull-requests` write access on this repo and save it as the secret `RELEASE_PLEASE_TOKEN`. The workflow uses it automatically.
 
 ## Secrets
 
 Add secrets under **Settings > Secrets and variables > Actions > New repository secret**.
 
 ### Auto-updater (Tauri update signing)
+
+**Configured.** Both secrets are set and the public key is in `tauri.conf.json`. The maintainer keeps the private key and its password in `~/.tauri/` and must back them up: losing them means installed apps can no longer update.
 
 | Secret | Value |
 |---|---|
