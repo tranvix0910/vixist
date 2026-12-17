@@ -3,6 +3,7 @@
   import { store, views } from "./lib/store.svelte";
   import Overview from "./views/Overview.svelte";
   import ListView from "./views/ListView.svelte";
+  import Treemap from "./views/Treemap.svelte";
 
   onMount(() => void store.init());
 </script>
@@ -28,6 +29,8 @@
       <ListView title="Projects" items={store.projects} />
     {:else if store.view === "Global & caches"}
       <ListView title="Global & caches" items={store.global} />
+    {:else if store.view === "Treemap"}
+      <Treemap />
     {:else}
       <h1>{store.view}</h1>
       <p class="muted">Coming soon.</p>
