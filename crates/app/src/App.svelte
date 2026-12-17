@@ -4,6 +4,7 @@
   import Overview from "./views/Overview.svelte";
   import ListView from "./views/ListView.svelte";
   import Treemap from "./views/Treemap.svelte";
+  import SettingsView from "./views/Settings.svelte";
   import CleanDialog from "./components/CleanDialog.svelte";
   import { bytes } from "./lib/format";
 
@@ -13,6 +14,11 @@
   );
 
   onMount(() => void store.init());
+  $effect(() => {
+    const theme = store.settings?.theme;
+    if (theme === "system" || !theme) delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
+  });
 </script>
 
 <div class="shell">
@@ -38,9 +44,8 @@
       <ListView title="Global & caches" items={store.global} />
     {:else if store.view === "Treemap"}
       <Treemap />
-    {:else}
-      <h1>{store.view}</h1>
-      <p class="muted">Coming soon.</p>
+    {:else if store.settings}
+      <SettingsView />
     {/if}
     {#if store.selected.size}
       <div class="selbar" role="region" aria-label="Selection">
