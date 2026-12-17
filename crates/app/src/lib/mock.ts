@@ -1,8 +1,21 @@
 // Dev-only fake backend so `npm run dev` works in a plain browser. Never bundled in production
 // builds: api.ts only imports it when import.meta.env.DEV is true and Tauri is absent.
 // `?rows=10000` in the URL generates that many project artifacts; `?fda=0` simulates missing access.
+// Package operations stream fake output; a package named `fail-me` fails, `protected` is protected.
 
-import type { Artifact, ArtifactKind, CleanPlan, CleanReport, Settings } from "./api";
+import type {
+  Artifact,
+  ArtifactKind,
+  CleanPlan,
+  CleanReport,
+  InstalledPackage,
+  ManagerInfo,
+  OpPreview,
+  OpRecord,
+  OpRequest,
+  OutdatedPackage,
+  Settings,
+} from "./api";
 
 type Handler = (e: { payload: unknown }) => void;
 const listeners = new Map<string, Set<Handler>>();
@@ -114,6 +127,105 @@ function plan(paths: string[], permanent: boolean): CleanPlan {
   return { items, total_bytes: items.reduce((s, a) => s + a.size, 0), dry_run: false, permanent, refused: [] };
 }
 
+const managers: ManagerInfo[] = [
+  { id: "npm", display_name: "npm", available: true, supports: ["install", "uninstall", "upgrade"] },
+  { id: "brew", display_name: "Homebrew", available: true, supports: ["install", "uninstall", "upgrade", "purge"] },
+  { id: "pnpm", display_name: "pnpm", available: false, supports: ["install", "uninstall", "upgrade"] },
+];
+
+let installed: InstalledPackage[] = [
+  ["npm", "typescript", "5.9.2", "5.9.3", 23e6],
+  ["npm", "prettier", "3.6.2", null, 8e6],
+  ["npm", "npm", "11.6.0", null, 1.2e7],
+  ["brew", "node", "24.1.0", "24.2.0", 8e7],
+  ["brew", "wget", "1.25.0", null, 4e6],
+].map(([manager, name, version, latest, size]) => ({
+  manager: manager as string,
+  name: name as string,
+  version: version as string,
+  latest: latest as string | null,
+  size: size as number,
+  path: null,
+}));
+
+let history: OpRecord[] = [];
+const running = new Map<string, () => void>();
+let opSeq = 0;
+const NAME = /^[A-Za-z0-9@/._+~-]+$/;
+
+function opCommand({ op, package: p }: OpRequest): string {
+  if (!NAME.test(p.name) || p.name.startsWith("-")) throw new Error(`invalid package "${p.name}"`);
+  const at = p.version ? `@${p.version}` : "";
+  if (p.manager === "npm") return { install: `npm install -g ${p.name}${at}`, uninstall: `npm uninstall -g ${p.name}`, upgrade: `npm update -g ${p.name}`, purge: "" }[op];
+  const cask = p.cask ? " --cask" : "";
+  return { install: `brew install${cask} ${p.name}`, uninstall: `brew uninstall${cask} ${p.name}`, upgrade: `brew upgrade${cask} ${p.name}`, purge: `brew uninstall --cask --zap ${p.name}` }[op];
+}
+
+function opPreview(req: OpRequest): OpPreview {
+  const m = managers.find((m) => m.id === req.package.manager);
+  if (!m) throw new Error(`unknown package manager "${req.package.manager}"`);
+  if (!m.supports.includes(req.op)) throw new Error(`${m.display_name} cannot ${req.op} packages`);
+  const removing = req.op === "uninstall" || req.op === "purge";
+  if (removing && ["npm", "protected"].includes(req.package.name))
+    return { command_line: "", needs_elevation: false, protected_reason: `${req.package.name} is needed by ${m.id} itself` };
+  return { command_line: opCommand(req), needs_elevation: false, protected_reason: null };
+}
+
+function runOp(req: OpRequest): string {
+  const pv = opPreview(req);
+  if (pv.protected_reason) throw new Error(pv.protected_reason);
+  const id = `op-mock-${++opSeq}`;
+  const name = req.package.name;
+  const lines: [string, "stdout" | "stderr"][] = [
+    [`> ${pv.command_line}`, "stdout"],
+    [`resolving ${name}...`, "stdout"],
+    ["npm warn deprecated inflight@1.0.6: not supported", "stderr"],
+    [`fetching ${name} (${(rand() * 900 + 100).toFixed(0)} kB)`, "stdout"],
+    [`${req.op === "uninstall" || req.op === "purge" ? "removed" : "added"} 1 package in 2s`, "stdout"],
+  ];
+  const fail = name === "fail-me";
+  if (fail) lines.splice(3, 2, ["npm error 404 Not Found - GET https://registry.npmjs.org/fail-me", "stderr"]);
+  const t0 = Date.now();
+  let i = 0;
+  let timer = 0;
+  const finish = (outcome: OpRecord["outcome"], exit_code: number | null, error: string | null) => {
+    running.delete(id);
+    const duration_ms = Date.now() - t0;
+    const rec: OpRecord = { id, op: req.op, package: req.package, command_line: pv.command_line, outcome, exit_code, duration_ms, started_at: Math.floor(t0 / 1000), error };
+    history = [rec, ...history];
+    if (outcome === "succeeded") applyOp(req);
+    emit("op://done", { id, exit_code, duration_ms, cancelled: outcome === "cancelled", timed_out: outcome === "timed_out", error });
+  };
+  const tick = () => {
+    if (i < lines.length) {
+      const [text, stream] = lines[i++];
+      emit("op://line", { id, stream, text });
+      timer = window.setTimeout(tick, 350 + rand() * 400);
+    } else if (fail) finish("failed", 1, lines[lines.length - 1][0]);
+    else finish("succeeded", 0, null);
+  };
+  running.set(id, () => {
+    clearTimeout(timer);
+    finish("cancelled", null, null);
+  });
+  timer = window.setTimeout(tick, 150);
+  return id;
+}
+
+function applyOp({ op, package: p }: OpRequest) {
+  const same = (x: InstalledPackage) => x.manager === p.manager && x.name === p.name;
+  if (op === "uninstall" || op === "purge") installed = installed.filter((x) => !same(x));
+  else if (op === "upgrade") installed = installed.map((x) => (same(x) && x.latest ? { ...x, version: x.latest, latest: null } : x));
+  else if (!installed.some(same))
+    installed = [...installed, { manager: p.manager, name: p.name, version: p.version ?? "1.0.0", latest: null, size: 2e6, path: null }];
+}
+
+function outdatedList(manager?: string): OutdatedPackage[] {
+  return installed
+    .filter((x) => x.latest && x.version && (!manager || x.manager === manager))
+    .map((x) => ({ manager: x.manager, name: x.name, current: x.version!, latest: x.latest! }));
+}
+
 export async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 80));
   switch (cmd) {
@@ -147,6 +259,27 @@ export async function invoke(cmd: string, args: Record<string, unknown> = {}): P
     case "reveal_path":
       console.info("[mock] reveal", args.path);
       return;
+    case "list_managers":
+      return managers;
+    case "list_packages":
+      return installed.filter((x) => x.manager === args.manager);
+    case "list_outdated":
+      return outdatedList(args.manager as string | undefined);
+    case "search_packages": {
+      const q = String(args.query);
+      return ["", "-cli", "-utils"].map((suffix, i) => ({ name: `${q}${suffix}`, version: `${i + 1}.0.0`, description: `Mock result for ${q}` }));
+    }
+    case "preview_operation":
+      return opPreview(args.op as OpRequest);
+    case "run_operation":
+      return runOp(args.op as OpRequest);
+    case "cancel_operation": {
+      const cancel = running.get(args.id as string);
+      cancel?.();
+      return !!cancel;
+    }
+    case "operation_history":
+      return history;
     default:
       throw new Error(`mock: unknown command ${cmd}`);
   }

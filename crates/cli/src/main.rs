@@ -8,9 +8,12 @@ use anyhow::{bail, Context};
 use clap::{Parser, Subcommand};
 use vixist_core::cache::ScanCache;
 use vixist_core::clean::{self, CleanOpts};
+use vixist_core::job::{self, JobEvent, JobRunner, OpRecord, Outcome};
 use vixist_core::scan::{self, ScanEvent, ScanOpts, ScanSummary};
 use vixist_core::settings::Settings;
-use vixist_core::{stale, Artifact, OpKind, PackageRef, Provider};
+use vixist_core::{
+    stale, Artifact, CleanCommand, OpKind, Operation, PackageManager, PackageRef, Provider,
+};
 
 // The launching half (spawn_elevated, tail) is for the app's job runner (#48), not vx itself.
 #[allow(dead_code)]
@@ -80,6 +83,61 @@ enum Command {
         /// Do not ask for confirmation.
         #[arg(long, short)]
         yes: bool,
+    },
+    /// Install a package through its manager, e.g. `vx install npm:typescript@5.4`.
+    Install {
+        /// `<manager>:<name>[@version]`.
+        #[arg(value_parser = parse_spec)]
+        package: PackageRef,
+        /// Homebrew cask instead of formula.
+        #[arg(long)]
+        cask: bool,
+        #[arg(long, short)]
+        yes: bool,
+    },
+    /// Uninstall a package, e.g. `vx uninstall brew:wget`.
+    Uninstall {
+        /// `<manager>:<name>`.
+        #[arg(value_parser = parse_spec)]
+        package: PackageRef,
+        /// Also remove the package's data (`brew uninstall --zap`, `scoop uninstall -p`).
+        #[arg(long, alias = "zap")]
+        purge: bool,
+        #[arg(long)]
+        cask: bool,
+        #[arg(long, short)]
+        yes: bool,
+    },
+    /// List installed packages with a newer version.
+    Outdated {
+        /// Only this manager id (e.g. npm, brew).
+        #[arg(long)]
+        manager: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Upgrade one package, or every outdated package with --all.
+    #[command(group = clap::ArgGroup::new("target").required(true))]
+    Upgrade {
+        /// `<manager>:<name>`.
+        #[arg(value_parser = parse_spec, group = "target")]
+        package: Option<PackageRef>,
+        /// Upgrade every outdated package (of --manager when given).
+        #[arg(long, group = "target")]
+        all: bool,
+        #[arg(long, conflicts_with = "package")]
+        manager: Option<String>,
+        #[arg(long)]
+        cask: bool,
+        #[arg(long, short)]
+        yes: bool,
+    },
+    /// Search a manager's packages.
+    Search {
+        manager: String,
+        query: String,
+        #[arg(long)]
+        json: bool,
     },
     /// Internal: runs inside the elevated process started through UAC.
     #[command(subcommand, hide = true)]
@@ -214,6 +272,102 @@ fn main() -> anyhow::Result<()> {
                 bail!("{} items could not be cleaned", report.failed.len());
             }
         }
+        Command::Install {
+            mut package,
+            cask,
+            yes,
+        } => {
+            package.cask = cask;
+            return run_ops(vec![(OpKind::Install, package)], yes);
+        }
+        Command::Uninstall {
+            mut package,
+            purge,
+            cask,
+            yes,
+        } => {
+            if package.version.is_some() {
+                bail!("uninstall takes no version");
+            }
+            package.cask = cask;
+            let op = if purge {
+                OpKind::Purge
+            } else {
+                OpKind::Uninstall
+            };
+            return run_ops(vec![(op, package)], yes);
+        }
+        Command::Outdated { manager, json } => {
+            let all = vixist_providers::managers();
+            let rows = outdated(&pick_managers(&all, manager.as_deref())?);
+            if json {
+                println!("{}", serde_json::to_string_pretty(&rows)?);
+            } else {
+                for r in &rows {
+                    println!(
+                        "{}:{}  {} -> {}",
+                        r["manager"], r["name"], r["current"], r["latest"]
+                    );
+                }
+                eprintln!("{} outdated packages", rows.len());
+            }
+        }
+        Command::Upgrade {
+            package,
+            all,
+            manager,
+            cask,
+            yes,
+        } => {
+            let ops = match package {
+                Some(mut p) => {
+                    p.cask = cask;
+                    vec![(OpKind::Upgrade, p)]
+                }
+                None => {
+                    debug_assert!(all);
+                    let ms = vixist_providers::managers();
+                    let rows = outdated(&pick_managers(&ms, manager.as_deref())?);
+                    rows.iter()
+                        .map(|r| {
+                            let p = PackageRef {
+                                manager: r["manager"].as_str().unwrap_or_default().into(),
+                                name: r["name"].as_str().unwrap_or_default().into(),
+                                version: None,
+                                cask: false,
+                            };
+                            (OpKind::Upgrade, p)
+                        })
+                        .collect()
+                }
+            };
+            if ops.is_empty() {
+                eprintln!("everything is up to date");
+                return Ok(());
+            }
+            return run_ops(ops, yes);
+        }
+        Command::Search {
+            manager,
+            query,
+            json,
+        } => {
+            let all = vixist_providers::managers();
+            let m = find_manager(&all, &manager)?;
+            // The query may become a CLI argument, so it follows the package name rules.
+            vixist_core::validate::validate_name(m.id(), &query)?;
+            let hits = m.search(&query)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&hits)?);
+            } else {
+                for h in &hits {
+                    let v = h.version.as_deref().unwrap_or("");
+                    let d = h.description.as_deref().unwrap_or("");
+                    println!("{}  {v}  {d}", h.name);
+                }
+                eprintln!("{} results", hits.len());
+            }
+        }
         Command::Op(OpCommand::Run {
             manager,
             op,
@@ -234,6 +388,203 @@ fn main() -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Parse `<manager>:<name>[@version]`. A leading `@` belongs to npm scoped names.
+fn parse_spec(s: &str) -> Result<PackageRef, String> {
+    let (manager, rest) = s
+        .split_once(':')
+        .ok_or_else(|| format!("expected <manager>:<name>[@version], got {s:?}"))?;
+    let (name, version) = match rest.rfind('@') {
+        Some(i) if i > 0 => (&rest[..i], Some(rest[i + 1..].to_string())),
+        _ => (rest, None),
+    };
+    let pkg = PackageRef {
+        manager: manager.into(),
+        name: name.into(),
+        version,
+        cask: false,
+    };
+    vixist_core::validate::validate(&pkg).map_err(|e| e.to_string())?;
+    Ok(pkg)
+}
+
+fn find_manager<'a>(
+    all: &'a [Box<dyn PackageManager>],
+    id: &str,
+) -> anyhow::Result<&'a dyn PackageManager> {
+    let Some(m) = all.iter().find(|m| m.id() == id) else {
+        let known: Vec<_> = all.iter().map(|m| m.id()).collect();
+        bail!(
+            "unknown package manager {id:?}; known: {}",
+            known.join(", ")
+        );
+    };
+    if !m.available() {
+        bail!("{} is not installed", m.display_name());
+    }
+    Ok(m.as_ref())
+}
+
+/// The given manager, or every available one.
+fn pick_managers<'a>(
+    all: &'a [Box<dyn PackageManager>],
+    id: Option<&str>,
+) -> anyhow::Result<Vec<&'a dyn PackageManager>> {
+    Ok(match id {
+        Some(id) => vec![find_manager(all, id)?],
+        None => all
+            .iter()
+            .filter(|m| m.available())
+            .map(|m| m.as_ref())
+            .collect(),
+    })
+}
+
+/// Outdated packages of `picked`, queried in parallel. A failing manager only warns.
+fn outdated(picked: &[&dyn PackageManager]) -> Vec<serde_json::Value> {
+    let results: Vec<_> = std::thread::scope(|s| {
+        let hs: Vec<_> = picked
+            .iter()
+            .map(|m| (m.id(), s.spawn(|| m.outdated())))
+            .collect();
+        hs.into_iter().map(|(id, h)| (id, h.join())).collect()
+    });
+    let mut rows = Vec::new();
+    for (id, r) in results {
+        match r {
+            Ok(Ok(list)) => rows.extend(list.into_iter().map(|o| {
+                serde_json::json!({"manager": id, "name": o.name, "current": o.current, "latest": o.latest})
+            })),
+            Ok(Err(e)) => eprintln!("warning: {id}: {e}"),
+            Err(_) => eprintln!("warning: {id}: outdated check panicked"),
+        }
+    }
+    rows
+}
+
+/// Validated command for `op` on `pkg`; refuses unsupported ops and protected packages.
+fn build(
+    all: &[Box<dyn PackageManager>],
+    op: OpKind,
+    pkg: &PackageRef,
+) -> anyhow::Result<CleanCommand> {
+    let m = find_manager(all, &pkg.manager)?;
+    if !m.supports(op) {
+        bail!("{} cannot {} packages", m.display_name(), op_name(op));
+    }
+    m.validate(pkg)?;
+    if matches!(op, OpKind::Uninstall | OpKind::Purge) {
+        if let Some(reason) = m.protected(pkg) {
+            bail!("refusing to remove {}: {reason}", pkg.name);
+        }
+    }
+    Ok(m.command(op, pkg)?)
+}
+
+fn op_name(op: OpKind) -> &'static str {
+    match op {
+        OpKind::Install => "install",
+        OpKind::Uninstall => "uninstall",
+        OpKind::Upgrade => "upgrade",
+        OpKind::Purge => "purge",
+    }
+}
+
+/// Build every command first, print them, confirm once, then run them one by one.
+/// The process exits with the first failing job's exit code.
+fn run_ops(ops: Vec<(OpKind, PackageRef)>, yes: bool) -> anyhow::Result<()> {
+    let all = vixist_providers::managers();
+    let mut planned = Vec::new();
+    for (op, pkg) in ops {
+        let cmd = build(&all, op, &pkg)?;
+        let elevate = find_manager(&all, &pkg.manager)?.needs_elevation(op);
+        planned.push((op, pkg, cmd, elevate));
+    }
+    for (_, _, cmd, elevate) in &planned {
+        let note = if *elevate { "  (needs admin)" } else { "" };
+        eprintln!("  {}{note}", job::command_line(cmd));
+    }
+    let question = match planned.len() {
+        1 => "Run this command?".to_string(),
+        n => format!("Run these {n} commands?"),
+    };
+    if !yes && !confirm(&question)? {
+        eprintln!("aborted");
+        return Ok(());
+    }
+    let runner = JobRunner::default();
+    let mut code = 0;
+    for (i, (op, package, cmd, _)) in planned.into_iter().enumerate() {
+        let op = Operation {
+            id: format!("cli-{}-{i}", std::process::id()),
+            op,
+            package,
+        };
+        let rec = run_one(&runner, op, cmd);
+        store_record(&rec);
+        let c = exit_code(&rec);
+        if c != 0 {
+            let why = rec.error.as_deref().unwrap_or("");
+            eprintln!("failed: {} ({:?}) {why}", rec.command_line, rec.outcome);
+            if code == 0 {
+                code = c;
+            }
+        }
+    }
+    if code != 0 {
+        std::process::exit(code);
+    }
+    Ok(())
+}
+
+/// Run one job, streaming its output, and return the final record.
+fn run_one(runner: &JobRunner, op: Operation, cmd: CleanCommand) -> OpRecord {
+    let (tx, rx) = mpsc::channel();
+    let fallback = OpRecord {
+        id: op.id.clone(),
+        op: op.op,
+        package: op.package.clone(),
+        command_line: job::command_line(&cmd),
+        outcome: Outcome::Failed,
+        exit_code: None,
+        duration_ms: 0,
+        started_at: 0,
+        error: Some("job ended without a result".into()),
+    };
+    runner.submit(op, cmd, tx);
+    for ev in rx {
+        match ev {
+            JobEvent::Started { .. } => {}
+            JobEvent::Line { stream, line, .. } => match stream {
+                job::Stream::Stdout => println!("{line}"),
+                job::Stream::Stderr => eprintln!("{line}"),
+            },
+            JobEvent::Done(rec) => return rec,
+        }
+    }
+    fallback
+}
+
+/// Process exit code for a finished job: 0 on success, the job's own code on failure,
+/// 130 when cancelled and 124 on timeout (shell conventions).
+fn exit_code(rec: &OpRecord) -> i32 {
+    match rec.outcome {
+        Outcome::Succeeded => 0,
+        Outcome::Failed => rec.exit_code.filter(|&c| c != 0).unwrap_or(1),
+        Outcome::Cancelled => 130,
+        Outcome::TimedOut => 124,
+    }
+}
+
+/// Add the job to the operation history. A failure only warns.
+fn store_record(rec: &OpRecord) {
+    let res = ScanCache::default_path()
+        .ok_or_else(|| anyhow::anyhow!("no data directory"))
+        .and_then(|p| Ok(job::record(&ScanCache::open(&p)?, rec)?));
+    if let Err(e) = res {
+        eprintln!("warning: could not save operation history: {e:#}");
+    }
 }
 
 fn parse_op(s: &str) -> Result<OpKind, String> {
@@ -337,7 +688,7 @@ fn select(
 /// Ask a yes/no question on stderr. Refuses when stdin is not a terminal (use --yes).
 fn confirm(question: &str) -> anyhow::Result<bool> {
     if !io::stdin().is_terminal() {
-        bail!("refusing to clean without confirmation; pass --yes");
+        bail!("refusing to continue without confirmation; pass --yes");
     }
     eprint!("{question} [y/N] ");
     io::stderr().flush()?;
@@ -577,6 +928,120 @@ mod tests {
         assert!(Cli::try_parse_from(["vx", "clean", "--dry-run"]).is_err());
         assert!(Cli::try_parse_from(["vx", "clean", "--stale", "30"]).is_ok());
         assert!(Cli::try_parse_from(["vx", "clean", "/x", "--yes"]).is_ok());
+    }
+
+    struct Fake;
+    impl PackageManager for Fake {
+        fn id(&self) -> &'static str {
+            "fake"
+        }
+        fn display_name(&self) -> &'static str {
+            "Fake"
+        }
+        fn available(&self) -> bool {
+            true
+        }
+        fn supports(&self, op: OpKind) -> bool {
+            op != OpKind::Purge
+        }
+        fn command(&self, op: OpKind, pkg: &PackageRef) -> vixist_core::Result<CleanCommand> {
+            self.validate(pkg)?;
+            let mut args = vec![op_name(op).to_string(), pkg.name.clone()];
+            args.extend(pkg.version.clone());
+            Ok(CleanCommand {
+                program: "fake".into(),
+                args,
+            })
+        }
+        fn list_installed(&self) -> vixist_core::Result<Vec<vixist_core::InstalledPackage>> {
+            Ok(Vec::new())
+        }
+        fn outdated(&self) -> vixist_core::Result<Vec<vixist_core::Outdated>> {
+            Ok(vec![vixist_core::Outdated {
+                name: "a".into(),
+                current: "1".into(),
+                latest: "2".into(),
+            }])
+        }
+        fn protected(&self, pkg: &PackageRef) -> Option<String> {
+            (pkg.name == "fake").then(|| "needed by fake".into())
+        }
+    }
+
+    #[test]
+    fn specs_parse_and_validate() {
+        let p = parse_spec("npm:@types/node@20.1").unwrap();
+        assert_eq!(
+            (p.manager.as_str(), p.name.as_str()),
+            ("npm", "@types/node")
+        );
+        assert_eq!(p.version.as_deref(), Some("20.1"));
+        let p = parse_spec("npm:@types/node").unwrap();
+        assert_eq!((p.name.as_str(), p.version), ("@types/node", None));
+        assert_eq!(parse_spec("brew:hello").unwrap().name, "hello");
+        for bad in [
+            "hello",
+            "npm:",
+            "npm:--prefix=/",
+            "npm:a;b",
+            "npm:x@",
+            "npm:x@-f",
+        ] {
+            assert!(parse_spec(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn package_commands_parse() {
+        use clap::Parser;
+        let ok = |a: &[&str]| Cli::try_parse_from(a).is_ok();
+        assert!(ok(&["vx", "install", "npm:is-number", "--yes"]));
+        assert!(ok(&["vx", "uninstall", "brew:wget", "--zap"]));
+        assert!(ok(&["vx", "upgrade", "--all", "--manager", "npm"]));
+        assert!(ok(&["vx", "upgrade", "npm:x"]));
+        assert!(!ok(&["vx", "upgrade"]));
+        assert!(!ok(&["vx", "upgrade", "npm:x", "--all"]));
+        assert!(!ok(&["vx", "upgrade", "npm:x", "--manager", "npm"]));
+        assert!(ok(&["vx", "outdated", "--json"]));
+        assert!(ok(&["vx", "search", "npm", "is-number"]));
+    }
+
+    #[test]
+    fn build_validates_and_refuses() {
+        let all: Vec<Box<dyn PackageManager>> = vec![Box::new(Fake)];
+        let pkg = parse_spec("fake:is-number@1.0").unwrap();
+        let cmd = build(&all, OpKind::Install, &pkg).unwrap();
+        assert_eq!(job::command_line(&cmd), "fake install is-number 1.0");
+        let fake = parse_spec("fake:fake").unwrap();
+        assert!(build(&all, OpKind::Uninstall, &fake).is_err());
+        assert!(build(&all, OpKind::Upgrade, &fake).is_ok());
+        assert!(build(&all, OpKind::Purge, &pkg).is_err());
+        assert!(build(&all, OpKind::Install, &parse_spec("nope:x").unwrap()).is_err());
+        let rows = outdated(&pick_managers(&all, None).unwrap());
+        assert_eq!(
+            rows,
+            [serde_json::json!({"manager": "fake", "name": "a", "current": "1", "latest": "2"})]
+        );
+    }
+
+    #[test]
+    fn exit_codes_follow_the_job() {
+        let rec = |outcome, exit_code| OpRecord {
+            id: "1".into(),
+            op: OpKind::Install,
+            package: parse_spec("fake:x").unwrap(),
+            command_line: String::new(),
+            outcome,
+            exit_code,
+            duration_ms: 0,
+            started_at: 0,
+            error: None,
+        };
+        assert_eq!(exit_code(&rec(Outcome::Succeeded, Some(0))), 0);
+        assert_eq!(exit_code(&rec(Outcome::Failed, Some(3))), 3);
+        assert_eq!(exit_code(&rec(Outcome::Failed, None)), 1);
+        assert_eq!(exit_code(&rec(Outcome::Cancelled, None)), 130);
+        assert_eq!(exit_code(&rec(Outcome::TimedOut, None)), 124);
     }
 
     #[test]
