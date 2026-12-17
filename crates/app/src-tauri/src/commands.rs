@@ -6,7 +6,7 @@
 //! Commands that touch the disk use `#[tauri::command(async)]` so they run off the UI thread.
 
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::{mpsc, Mutex};
 
 use serde_json::json;
 use tauri::{AppHandle, Emitter};
@@ -63,7 +63,7 @@ pub fn start_scan(app: AppHandle, roots: Option<Vec<String>>) -> CmdResult<()> {
                     ),
                     ScanEvent::Done(summary) => {
                         stale::mark_stale(&mut found, settings.stale_days);
-                        if let Err(e) = store_cache(&found) {
+                        if let Err(e) = store_cache(roots, &found) {
                             eprintln!("vixist: could not save scan cache: {e}");
                         }
                         app.emit(EVENT_DONE, summary)
@@ -76,9 +76,12 @@ pub fn start_scan(app: AppHandle, roots: Option<Vec<String>>) -> CmdResult<()> {
 }
 
 /// Global packages and caches from every provider, listed in parallel.
+/// The result is kept for `plan_clean` and `execute_clean`.
 #[tauri::command(async)]
 pub fn list_global() -> Vec<Artifact> {
-    global_artifacts()
+    let arts = global_artifacts();
+    *lock_global() = Some(arts.clone());
+    arts
 }
 
 /// Artifacts from the last scan stored in the scan cache.
@@ -92,23 +95,23 @@ pub fn get_cached() -> CmdResult<Vec<Artifact>> {
 #[tauri::command(async)]
 pub fn plan_clean(paths: Vec<String>, permanent: bool) -> CmdResult<CleanPlan> {
     let mut known = load_cache()?;
-    known.extend(global_artifacts());
+    known.extend(last_global());
     Ok(clean_plan(&paths, &known, true, permanent))
 }
 
 /// Clean the known artifacts at `paths` and drop them from the cache.
 #[tauri::command(async)]
 pub fn execute_clean(paths: Vec<String>, permanent: bool) -> CmdResult<CleanReport> {
-    let cached = load_cache()?;
-    let mut known = cached.clone();
-    known.extend(global_artifacts());
+    let mut known = load_cache()?;
+    known.extend(last_global());
     let plan = clean_plan(&paths, &known, false, permanent);
+    // execute() re-checks every item on disk, so a stale listing cannot widen what is removed.
     let report = clean::execute(&plan, &vixist_providers::all());
-    let left: Vec<_> = cached
-        .into_iter()
-        .filter(|a| !report.cleaned.contains(&a.path))
-        .collect();
-    store_cache(&left)?;
+    let p = ScanCache::default_path().ok_or("no data directory")?;
+    let mut cache = ScanCache::open(&p).map_err(err)?;
+    for path in &report.cleaned {
+        cache.invalidate(path).map_err(err)?;
+    }
     Ok(report)
 }
 
@@ -146,11 +149,17 @@ pub fn reveal_path(path: String) -> CmdResult<()> {
     tauri_plugin_opener::reveal_item_in_dir(path).map_err(err)
 }
 
+/// Settings from disk. A broken file falls back to defaults so the app stays usable
+/// and saving from the Settings view overwrites it.
 fn load_settings() -> CmdResult<Settings> {
-    match Settings::default_path() {
-        Some(p) => Settings::load(&p).map_err(err),
-        None => Ok(Settings::default()),
-    }
+    Ok(Settings::default_path()
+        .map(|p| {
+            Settings::load(&p).unwrap_or_else(|e| {
+                eprintln!("vixist: {}: {e}; using default settings", p.display());
+                Settings::default()
+            })
+        })
+        .unwrap_or_default())
 }
 
 fn load_cache() -> CmdResult<Vec<Artifact>> {
@@ -160,11 +169,26 @@ fn load_cache() -> CmdResult<Vec<Artifact>> {
     }
 }
 
-fn store_cache(arts: &[Artifact]) -> CmdResult<()> {
+fn store_cache(roots: &[PathBuf], arts: &[Artifact]) -> CmdResult<()> {
     let p = ScanCache::default_path().ok_or("no data directory")?;
     ScanCache::open(&p)
-        .and_then(|mut c| c.store(arts))
+        .and_then(|mut c| c.store(roots, arts))
         .map_err(err)
+}
+
+/// Last `list_global` result; listing every provider can take tens of seconds.
+static GLOBAL: Mutex<Option<Vec<Artifact>>> = Mutex::new(None);
+
+fn lock_global() -> std::sync::MutexGuard<'static, Option<Vec<Artifact>>> {
+    GLOBAL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The last global listing, listing now if there was none yet.
+fn last_global() -> Vec<Artifact> {
+    if let Some(arts) = lock_global().clone() {
+        return arts;
+    }
+    list_global()
 }
 
 fn global_artifacts() -> Vec<Artifact> {

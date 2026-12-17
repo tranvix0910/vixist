@@ -170,7 +170,7 @@
     border: 0;
     padding: 0 2px;
     background: none;
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .link[aria-current="page"] {
     color: inherit;

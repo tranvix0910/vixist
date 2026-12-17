@@ -6,9 +6,15 @@
 
   const SETTINGS_URL = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
   const mac = navigator.userAgent.includes("Mac");
+  const DISMISSED = "vixist.fdaDismissed";
   let missing = $state(false);
+  let dismissed = $state(localStorage.getItem(DISMISSED) === "1");
 
   const check = async () => (missing = mac && !(await checkFullDiskAccess().catch(() => true)));
+  function dismiss() {
+    dismissed = true;
+    localStorage.setItem(DISMISSED, "1");
+  }
   onMount(() => {
     check();
     // Re-check when the user comes back from System Settings.
@@ -17,8 +23,8 @@
   });
 </script>
 
-{#if missing}
-  <div class="banner" role="alert">
+{#if missing && !dismissed}
+  <div class="banner" role="region" aria-label="Full Disk Access">
     <strong>Vixist does not have Full Disk Access.</strong>
     <p>Some folders (Library, Mail, other apps' containers) are skipped, so sizes may be incomplete.</p>
     <ol>
@@ -33,7 +39,7 @@
       >
         Open System Settings
       </button>
-      <button onclick={() => (missing = false)}>Dismiss</button>
+      <button onclick={dismiss}>Dismiss</button>
     </div>
   </div>
 {/if}

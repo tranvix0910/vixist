@@ -2,6 +2,9 @@
   color-scheme: light dark;
   --accent: #e2572b;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  /* Accent for text and filled buttons: at least 4.5:1 (WCAG AA) on bg and accent-soft. */
+  --accent-text: light-dark(#a83c18, #f08a64);
+  --accent-fill: #b8431d;
   --bg: light-dark(#ffffff, #1e1e1e);
   --bg-side: light-dark(#f5f5f4, #252524);
   --bg-hover: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 6%));
@@ -64,12 +67,12 @@ button:disabled {
   cursor: default;
 }
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
   color: #fff;
 }
 button.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, #000);
+  background: color-mix(in srgb, var(--accent-fill) 88%, #000);
 }
 button.danger {
   background: var(--danger);

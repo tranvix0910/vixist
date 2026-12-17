@@ -1,6 +1,7 @@
 <script lang="ts">
   // Clean flow: plan_clean preview -> choose Trash/Permanent (permanent needs an extra confirm)
   // -> execute_clean -> result summary -> refresh the store.
+  import { untrack } from "svelte";
   import { executeClean, planClean, type CleanPlan, type CleanReport } from "../lib/api";
   import { store } from "../lib/store.svelte";
   import { bytes } from "../lib/format";
@@ -17,7 +18,8 @@
 
   $effect(() => {
     dialog.showModal();
-    planClean(paths, permanent).then(
+    // The plan's items do not depend on the mode; toggling it must not re-plan.
+    planClean(paths, untrack(() => permanent)).then(
       (p) => (plan = p),
       (e) => (error = String(e)),
     );

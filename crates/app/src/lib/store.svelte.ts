@@ -17,6 +17,7 @@ class Store {
   summary = $state<ScanSummary | null>(null);
   settings = $state<Settings | null>(null);
   error = $state<string | null>(null);
+  loadingGlobal = $state(false);
   /** Selected artifact paths, shared by every view and the clean flow. */
   selected = new SvelteSet<string>();
 
@@ -37,12 +38,22 @@ class Store {
         this.scanning = false;
       }),
     ]);
-    await this.#try(async () => {
-      this.settings = await api.getSettings();
-      const [global, cached] = await Promise.all([api.listGlobal(), api.getCached()]);
-      this.global = global;
-      this.projects = cached;
-    });
+    // Independent loads: the global listing can take many seconds, and a settings
+    // failure must not hide the artifact lists.
+    await Promise.all([
+      this.#try(async () => (this.settings = await api.getSettings())),
+      this.#try(async () => (this.projects = await api.getCached())),
+      this.#loadGlobal(),
+    ]);
+  }
+
+  async #loadGlobal() {
+    this.loadingGlobal = true;
+    try {
+      await this.#try(async () => (this.global = await api.listGlobal()));
+    } finally {
+      this.loadingGlobal = false;
+    }
   }
 
   async scan() {
@@ -51,10 +62,9 @@ class Store {
     this.progress = null;
     this.summary = null;
     this.projects = [];
-    await this.#try(async () => {
-      await api.startScan();
-      this.global = await api.listGlobal();
-    });
+    await this.#try(() => api.startScan());
+    // Keep a start_scan error visible: #try clears `error` when it starts.
+    if (!this.error) await this.#loadGlobal();
   }
 
   /** Drop cleaned paths locally and reload global artifacts. */
@@ -63,7 +73,7 @@ class Store {
     this.projects = this.projects.filter((a) => !gone.has(a.path));
     this.global = this.global.filter((a) => !gone.has(a.path));
     paths.forEach((p) => this.selected.delete(p));
-    await this.#try(async () => (this.global = await api.listGlobal()));
+    await this.#loadGlobal();
   }
 
   #flush() {

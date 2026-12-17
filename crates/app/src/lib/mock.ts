@@ -16,7 +16,7 @@ const pick = <T>(xs: T[]) => xs[Math.floor(rand() * xs.length)];
 
 let settings: Settings = {
   scan_roots: ["/Users/dev"],
-  ignore: ["**/Library/**"],
+  ignore: ["vendor"],
   stale_days: 90,
   delete_mode: "trash",
   theme: "system",

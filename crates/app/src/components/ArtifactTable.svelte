@@ -218,7 +218,7 @@
     border-radius: 9px;
     font-size: 11px;
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   input[type="checkbox"] {
     margin: 0;

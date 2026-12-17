@@ -58,7 +58,7 @@ When `TAURI_SIGNING_PRIVATE_KEY` is set, the workflow turns on `bundle.createUpd
 
 - Release builds check `https://github.com/tranvix0910/vixist/releases/latest/download/latest.json` at startup. If a newer version is there, they download it, verify its signature against `pubkey`, install it and restart. On Windows the installer runs in passive mode (progress bar, no prompts).
 - Debug builds (`npm run tauri dev`) never check.
-- With the placeholder `pubkey`, the check runs but signature verification fails, so nothing gets installed. Local builds work normally.
+- With the placeholder `pubkey`, release builds skip the update check entirely. Local builds work normally.
 
 To test an update end to end: install release N, publish release N+1 with the updater key set, then start the installed app N. It should restart as N+1.
 

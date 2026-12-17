@@ -65,7 +65,7 @@
 
 <section>
   <h2 id="ignore">Ignore patterns</h2>
-  <p class="muted">Glob patterns skipped during scans, for example <code>**/Library/**</code>.</p>
+  <p class="muted">Folders skipped during scans: a folder name such as <code>vendor</code> (matches anywhere) or an absolute path.</p>
   <ul aria-labelledby="ignore">
     {#each draft.ignore as p, i (p)}
       <li>
@@ -75,7 +75,7 @@
     {/each}
   </ul>
   <form onsubmit={addIgnore}>
-    <input type="text" aria-label="New ignore pattern" placeholder="Pattern" bind:value={pattern} />
+    <input type="text" aria-label="New ignore pattern" placeholder="Folder name or absolute path" bind:value={pattern} />
     <button type="submit" disabled={!pattern.trim()}>Add</button>
   </form>
 </section>

@@ -28,6 +28,8 @@
       .errors
       ? `, ${store.summary.errors} folders unreadable`
       : ""}
+  {:else if store.loadingGlobal}
+    Loading global packages and caches...
   {:else if !store.projects.length}
     Run a scan to find project artifacts under your scan roots.
   {/if}
@@ -65,7 +67,7 @@
           <span class="num">{bytes(size)}</span>
         </li>
       {:else}
-        <li class="muted">Nothing found yet.</li>
+        <li class="muted">{store.loadingGlobal ? "Loading..." : "Nothing found yet."}</li>
       {/each}
     </ul>
   </section>
@@ -141,7 +143,7 @@
     font-variant-numeric: tabular-nums;
   }
   .accent {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .cols {
     display: grid;

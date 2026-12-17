@@ -2,6 +2,8 @@
 
 mod commands;
 
+const PLACEHOLDER_PUBKEY: &str = "REPLACE_WITH_TAURI_UPDATER_PUBLIC_KEY";
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -10,7 +12,9 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             // Release builds only: dev builds have no signed update to compare against.
-            if !cfg!(debug_assertions) {
+            // Skipped until a real updater key replaces the placeholder (docs/RELEASING.md).
+            let has_key = !include_str!("../tauri.conf.json").contains(PLACEHOLDER_PUBKEY);
+            if !cfg!(debug_assertions) && has_key {
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     if let Err(e) = update(handle).await {
