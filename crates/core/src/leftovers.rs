@@ -244,7 +244,6 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn shared_tool_folders_are_never_leftovers() {
         let tmp = tempfile::tempdir().unwrap();
@@ -260,6 +259,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn finds_exact_matches_on_macos() {
         let home = tempfile::tempdir().unwrap();
