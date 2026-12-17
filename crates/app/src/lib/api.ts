@@ -1,0 +1,98 @@
+// Typed contract between the frontend and the Tauri commands in src-tauri.
+// Types mirror the serde JSON of vixist-core; keep both sides in sync.
+
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+
+export type Scope = { type: "global" } | { type: "cache" } | { type: "project"; path: string };
+
+export type ArtifactKind =
+  | "package"
+  | "dependencies"
+  | "cache"
+  | "build_output"
+  | "toolchain"
+  | "other";
+
+export interface Artifact {
+  provider: string;
+  name: string;
+  version: string | null;
+  path: string;
+  scope: Scope;
+  kind: ArtifactKind;
+  /** On-disk bytes, hardlinks counted once. */
+  size: number;
+  /** Unix seconds. */
+  last_used: number | null;
+  stale: boolean;
+}
+
+export interface ScanProgress {
+  dirs_seen: number;
+  bytes: number;
+}
+
+export interface ScanSummary {
+  artifacts: number;
+  bytes: number;
+  dirs_seen: number;
+  elapsed_ms: number;
+  errors: number;
+}
+
+export interface CleanPlan {
+  items: Artifact[];
+  total_bytes: number;
+  dry_run: boolean;
+  permanent: boolean;
+}
+
+export interface CleanFailure {
+  path: string;
+  error: string;
+}
+
+export interface CleanReport {
+  cleaned: string[];
+  failed: CleanFailure[];
+  freed_bytes: number;
+  dry_run: boolean;
+}
+
+export type DeleteMode = "trash" | "permanent";
+export type Theme = "system" | "light" | "dark";
+
+export interface Settings {
+  scan_roots: string[];
+  ignore: string[];
+  stale_days: number;
+  delete_mode: DeleteMode;
+  theme: Theme;
+}
+
+export const EVENTS = {
+  found: "scan://found",
+  progress: "scan://progress",
+  done: "scan://done",
+} as const;
+
+/** Start a scan; results stream through the scan:// events. Uses settings roots when omitted. */
+export const startScan = (roots?: string[]) => invoke<void>("start_scan", { roots });
+export const listGlobal = () => invoke<Artifact[]>("list_global");
+export const getCached = () => invoke<Artifact[]>("get_cached");
+export const planClean = (paths: string[], permanent: boolean) =>
+  invoke<CleanPlan>("plan_clean", { paths, permanent });
+export const executeClean = (paths: string[], permanent: boolean) =>
+  invoke<CleanReport>("execute_clean", { paths, permanent });
+export const getSettings = () => invoke<Settings>("get_settings");
+export const saveSettings = (settings: Settings) => invoke<void>("save_settings", { settings });
+export const checkFullDiskAccess = () => invoke<boolean>("check_full_disk_access");
+export const revealPath = (path: string) => invoke<void>("reveal_path", { path });
+
+export const onFound = (cb: (a: Artifact) => void): Promise<UnlistenFn> =>
+  listen<Artifact>(EVENTS.found, (e) => cb(e.payload));
+export const onProgress = (cb: (p: ScanProgress) => void): Promise<UnlistenFn> =>
+  listen<ScanProgress>(EVENTS.progress, (e) => cb(e.payload));
+export const onDone = (cb: (s: ScanSummary) => void): Promise<UnlistenFn> =>
+  listen<ScanSummary>(EVENTS.done, (e) => cb(e.payload));

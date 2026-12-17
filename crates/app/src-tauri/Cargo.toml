@@ -1,0 +1,25 @@
+[package]
+name = "vixist-app"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+description = "Vixist desktop app"
+
+[lib]
+# Distinct lib name avoids a bin/lib name clash on Windows (cargo#8519).
+name = "vixist_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+vixist-core.workspace = true
+vixist-providers.workspace = true
+
+[lints]
+workspace = true
