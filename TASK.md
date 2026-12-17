@@ -48,7 +48,7 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 
 - [ ] [#35](https://github.com/tranvix0910/vixist/issues/35) Add Homebrew provider
 - [ ] [#36](https://github.com/tranvix0910/vixist/issues/36) Add winget, scoop and Chocolatey providers
-- [ ] [#28](https://github.com/tranvix0910/vixist/issues/28) Add Docker provider
+- [x] [#28](https://github.com/tranvix0910/vixist/issues/28) Add Docker provider
 - [ ] [#29](https://github.com/tranvix0910/vixist/issues/29) Add Go module cache provider
 - [ ] [#30](https://github.com/tranvix0910/vixist/issues/30) Add Java provider (Maven and Gradle)
 - [ ] [#37](https://github.com/tranvix0910/vixist/issues/37) Add Xcode and CocoaPods provider
