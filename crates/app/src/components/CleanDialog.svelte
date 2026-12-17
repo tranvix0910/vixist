@@ -79,8 +79,13 @@
           </li>
         {/each}
       </ul>
-      {#if plan.items.length < paths.length}
-        <p class="muted">{paths.length - plan.items.length} selected paths are no longer known and will be skipped.</p>
+      {#if plan.refused.length}
+        <p class="muted">{plan.refused.length} selected path{plan.refused.length === 1 ? " is" : "s are"} protected and will be skipped:</p>
+        <ul class="list">
+          {#each plan.refused as f (f.path)}
+            <li><span class="truncate" title={f.path}>{f.path}</span><span class="error">{f.error}</span></li>
+          {/each}
+        </ul>
       {/if}
       <fieldset disabled={running}>
         <legend class="muted">Delete mode</legend>

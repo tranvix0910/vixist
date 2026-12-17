@@ -111,7 +111,7 @@ function scan() {
 function plan(paths: string[], permanent: boolean): CleanPlan {
   const all = [...found, ...globals];
   const items = all.filter((a) => paths.includes(a.path));
-  return { items, total_bytes: items.reduce((s, a) => s + a.size, 0), dry_run: false, permanent };
+  return { items, total_bytes: items.reduce((s, a) => s + a.size, 0), dry_run: false, permanent, refused: [] };
 }
 
 export async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {

@@ -5,7 +5,6 @@
 //!
 //! Commands that touch the disk use `#[tauri::command(async)]` so they run off the UI thread.
 
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -88,33 +87,22 @@ pub fn get_cached() -> CmdResult<Vec<Artifact>> {
     load_cache()
 }
 
-/// Dry-run plan for cleaning the artifacts at `paths` (must be known artifacts).
+/// Dry-run plan for cleaning the artifacts at `paths`. Paths that are not known
+/// artifacts land in `refused`, so the frontend can never make us delete an arbitrary path.
 #[tauri::command(async)]
 pub fn plan_clean(paths: Vec<String>, permanent: bool) -> CmdResult<CleanPlan> {
-    let items = pick_known(known_artifacts()?, &paths)?;
-    Ok(clean::plan(
-        &items,
-        &CleanOpts {
-            dry_run: true,
-            permanent,
-        },
-    ))
+    let mut known = load_cache()?;
+    known.extend(global_artifacts());
+    Ok(clean_plan(&paths, &known, true, permanent))
 }
 
-/// Clean the artifacts at `paths` (must be known artifacts) and drop them from the cache.
+/// Clean the known artifacts at `paths` and drop them from the cache.
 #[tauri::command(async)]
 pub fn execute_clean(paths: Vec<String>, permanent: bool) -> CmdResult<CleanReport> {
     let cached = load_cache()?;
     let mut known = cached.clone();
     known.extend(global_artifacts());
-    let items = pick_known(known, &paths)?;
-    let plan = clean::plan(
-        &items,
-        &CleanOpts {
-            dry_run: false,
-            permanent,
-        },
-    );
+    let plan = clean_plan(&paths, &known, false, permanent);
     let report = clean::execute(&plan, &vixist_providers::all());
     let left: Vec<_> = cached
         .into_iter()
@@ -187,28 +175,10 @@ fn global_artifacts() -> Vec<Artifact> {
     arts
 }
 
-/// Everything clean may remove: the cached scan plus global packages and caches.
-fn known_artifacts() -> CmdResult<Vec<Artifact>> {
-    let mut known = load_cache()?;
-    known.extend(global_artifacts());
-    Ok(known)
-}
-
-/// The known artifacts at `paths`. Any path that is not a known artifact is an error, so
-/// the frontend can never make us delete an arbitrary path.
-fn pick_known(known: Vec<Artifact>, paths: &[String]) -> CmdResult<Vec<Artifact>> {
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
-    for p in paths.iter().map(PathBuf::from) {
-        if !seen.insert(p.clone()) {
-            continue;
-        }
-        match known.iter().find(|a| a.path == p) {
-            Some(a) => out.push(a.clone()),
-            None => return Err(format!("not a known artifact: {}", p.display())),
-        }
-    }
-    Ok(out)
+/// Plan over `known` (cached scan plus global listing); unknown paths are refused.
+fn clean_plan(paths: &[String], known: &[Artifact], dry_run: bool, permanent: bool) -> CleanPlan {
+    let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+    clean::plan_paths(&paths, known, &CleanOpts { dry_run, permanent })
 }
 
 #[cfg(test)]
@@ -231,12 +201,13 @@ mod tests {
     }
 
     #[test]
-    fn pick_known_rejects_unknown_paths() {
+    fn clean_plan_refuses_unknown_paths() {
         let known = vec![art("/p/node_modules"), art("/p/target")];
-        let picked = pick_known(known.clone(), &["/p/target".into(), "/p/target".into()]).unwrap();
-        assert_eq!(picked, vec![art("/p/target")]);
-        assert!(pick_known(known.clone(), &["/p".into()]).is_err());
-        assert!(pick_known(known, &["/p/target".into(), "/etc".into()]).is_err());
+        let paths = ["/p/target".into(), "/p/target".into(), "/etc".into()];
+        let plan = clean_plan(&paths, &known, true, false);
+        assert_eq!(plan.items, vec![art("/p/target")]);
+        assert_eq!(plan.refused.len(), 1);
+        assert_eq!(plan.refused[0].path, PathBuf::from("/etc"));
     }
 
     #[test]

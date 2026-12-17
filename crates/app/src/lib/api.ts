@@ -58,6 +58,8 @@ export interface CleanPlan {
   total_bytes: number;
   dry_run: boolean;
   permanent: boolean;
+  /** Requested paths that will not be touched, with the reason. */
+  refused: CleanFailure[];
 }
 
 export interface CleanFailure {
