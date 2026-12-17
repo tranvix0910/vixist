@@ -696,6 +696,13 @@ dependencies = [
 [[package]]
 name = "vixist-providers"
 version = "0.1.0"
+dependencies = [
+ "dirs",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "vixist-core",
+]
 
 [[package]]
 name = "winapi"
