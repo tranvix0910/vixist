@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use vixist_core::{DirEntryInfo, Error, Result};
+use vixist_core::{ArtifactKind, DirEntryInfo, Error, ProjectHit, Result};
 
 /// First set, non-empty env var in `vars` as a path, else `fallback`.
 /// Use it so env overrides (`NPM_CONFIG_CACHE`, `CARGO_HOME`, ...) always win.
@@ -38,6 +38,57 @@ pub fn has_dir(entries: &[DirEntryInfo], name: &str) -> bool {
     entries.iter().any(|e| e.is_dir && e.name == name)
 }
 
+/// Lockfiles that identify a Node package manager, first match wins.
+const NODE_LOCKFILES: &[(&str, &str)] = &[
+    ("pnpm-lock.yaml", "pnpm"),
+    ("yarn.lock", "yarn"),
+    ("bun.lock", "bun"),
+    ("bun.lockb", "bun"),
+    ("package-lock.json", "npm"),
+];
+
+/// Provider id of the package manager owning a Node project, from its lockfile.
+/// npm is the fallback, so exactly one provider claims each project.
+pub fn node_manager(entries: &[DirEntryInfo]) -> &'static str {
+    NODE_LOCKFILES
+        .iter()
+        .find(|(file, _)| has_file(entries, file))
+        .map_or("npm", |&(_, id)| id)
+}
+
+/// Shared `detect_project` for npm, pnpm, yarn and bun: `node_modules` and
+/// `.yarn/cache` of a `package.json` project, only when `id` owns the project.
+pub fn node_project_hits(
+    id: &str,
+    dir: &Path,
+    entries: &[DirEntryInfo],
+) -> Option<Vec<ProjectHit>> {
+    if !has_file(entries, "package.json") || node_manager(entries) != id {
+        return None;
+    }
+    let mut hits = Vec::new();
+    if has_dir(entries, "node_modules") {
+        hits.push(ProjectHit {
+            path: dir.join("node_modules"),
+            name: "node_modules".into(),
+            kind: ArtifactKind::Dependencies,
+            version: None,
+        });
+    }
+    // symlink_metadata: never treat a symlinked .yarn/cache as ours.
+    let yarn_cache = dir.join(".yarn").join("cache");
+    if has_dir(entries, ".yarn") && std::fs::symlink_metadata(&yarn_cache).is_ok_and(|m| m.is_dir())
+    {
+        hits.push(ProjectHit {
+            path: yarn_cache,
+            name: ".yarn/cache".into(),
+            kind: ArtifactKind::Cache,
+            version: None,
+        });
+    }
+    (!hits.is_empty()).then_some(hits)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,5 +122,78 @@ mod tests {
         assert!(has_file(&entries, "package.json"));
         assert!(has_dir(&entries, "node_modules"));
         assert!(!has_dir(&entries, "package.json"));
+    }
+
+    fn entries_of(dir: &Path) -> Vec<DirEntryInfo> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| {
+                let e = e.unwrap();
+                DirEntryInfo {
+                    name: e.file_name().to_string_lossy().into_owned(),
+                    is_dir: e.file_type().unwrap().is_dir(),
+                }
+            })
+            .collect()
+    }
+
+    /// Fixture project with `files` and a node_modules dir; returns which ids claim it.
+    fn claimants(files: &[&str]) -> (tempfile::TempDir, Vec<&'static str>) {
+        let dir = tempfile::tempdir().unwrap();
+        for f in files {
+            std::fs::write(dir.path().join(f), "").unwrap();
+        }
+        std::fs::create_dir(dir.path().join("node_modules")).unwrap();
+        let entries = entries_of(dir.path());
+        let ids = ["npm", "pnpm", "yarn", "bun"]
+            .into_iter()
+            .filter(|id| node_project_hits(id, dir.path(), &entries).is_some())
+            .collect();
+        (dir, ids)
+    }
+
+    #[test]
+    fn each_lockfile_has_exactly_one_owner() {
+        let cases: &[(&[&str], &str)] = &[
+            (&["package.json"], "npm"),
+            (&["package.json", "package-lock.json"], "npm"),
+            (&["package.json", "pnpm-lock.yaml"], "pnpm"),
+            (&["package.json", "yarn.lock"], "yarn"),
+            (&["package.json", "bun.lockb"], "bun"),
+            (&["package.json", "bun.lock"], "bun"),
+            (
+                &["package.json", "package-lock.json", "pnpm-lock.yaml"],
+                "pnpm",
+            ),
+        ];
+        for (files, want) in cases {
+            let (_dir, ids) = claimants(files);
+            assert_eq!(ids, [*want], "{files:?}");
+        }
+        let (_dir, ids) = claimants(&["yarn.lock"]);
+        assert!(ids.is_empty(), "no package.json, not a project");
+    }
+
+    #[test]
+    fn node_hits_include_yarn_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("package.json"), "{}").unwrap();
+        std::fs::write(dir.path().join("yarn.lock"), "").unwrap();
+        std::fs::create_dir_all(dir.path().join(".yarn/cache")).unwrap();
+        let hits = node_project_hits("yarn", dir.path(), &entries_of(dir.path())).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].path, dir.path().join(".yarn").join("cache"));
+        assert_eq!(hits[0].kind, ArtifactKind::Cache);
+
+        std::fs::create_dir(dir.path().join("node_modules")).unwrap();
+        let hits = node_project_hits("yarn", dir.path(), &entries_of(dir.path())).unwrap();
+        assert_eq!(hits[0].name, "node_modules");
+        assert_eq!(hits[0].kind, ArtifactKind::Dependencies);
+        assert_eq!(hits.len(), 2);
+
+        // package.json without any artifact dir is not reported.
+        let empty = tempfile::tempdir().unwrap();
+        std::fs::write(empty.path().join("package.json"), "{}").unwrap();
+        assert!(node_project_hits("npm", empty.path(), &entries_of(empty.path())).is_none());
     }
 }

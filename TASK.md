@@ -15,7 +15,7 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 
 - [ ] [#5](https://github.com/tranvix0910/vixist/issues/5) Implement parallel directory walker
 - [ ] [#6](https://github.com/tranvix0910/vixist/issues/6) Implement on-disk size calculation with hardlink dedup
-- [ ] [#7](https://github.com/tranvix0910/vixist/issues/7) Add npm / pnpm / yarn / bun project detection
+- [x] [#7](https://github.com/tranvix0910/vixist/issues/7) Add npm / pnpm / yarn / bun project detection
 - [ ] [#8](https://github.com/tranvix0910/vixist/issues/8) Add Terraform project detection
 - [ ] [#9](https://github.com/tranvix0910/vixist/issues/9) Add Rust project detection
 - [ ] [#10](https://github.com/tranvix0910/vixist/issues/10) Add Python project detection
