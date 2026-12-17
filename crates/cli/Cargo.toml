@@ -1,0 +1,12 @@
+[package]
+name = "vixist-cli"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "vx"
+path = "src/main.rs"
+
+[dependencies]
