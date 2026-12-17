@@ -1,0 +1,9 @@
+Results from local buckets...
+
+Name        Version Source Binaries
+----        ------- ------ --------
+git         2.44.0  main
+git-aliases 0.3.6   extras
+git-lfs     3.4.1   main
+mingit      2.44.0  main   git.exe | git-bash.exe
+

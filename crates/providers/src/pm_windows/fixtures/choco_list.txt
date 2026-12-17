@@ -1,0 +1,10 @@
+chocolatey|2.2.2
+chocolatey-compatibility.extension|1.0.0
+chocolatey-core.extension|1.4.0
+7zip|23.1.0
+7zip.install|23.1.0
+git|2.43.0
+git.install|2.43.0
+nodejs-lts|20.11.0
+vscode|1.86.0
+vscode.install|1.86.0

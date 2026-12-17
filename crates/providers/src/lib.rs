@@ -66,6 +66,12 @@ pub fn managers() -> Vec<Box<dyn PackageManager>> {
         Box::new(pm_npm::NpmManager),
         #[cfg(target_os = "macos")]
         Box::new(pm_brew::BrewManager),
+        #[cfg(windows)]
+        Box::new(pm_windows::Choco),
+        #[cfg(windows)]
+        Box::new(pm_windows::Winget),
+        #[cfg(windows)]
+        Box::new(pm_windows::Scoop),
     ]
 }
 
