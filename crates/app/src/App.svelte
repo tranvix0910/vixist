@@ -16,6 +16,8 @@
   import SettingsView from "./views/Settings.svelte";
   import Packages from "./views/Packages.svelte";
   import CleanDialog from "./components/CleanDialog.svelte";
+  import ActivityPanel from "./components/ActivityPanel.svelte";
+  import ActivityToast from "./components/ActivityToast.svelte";
   import { bytes } from "./lib/format";
 
   // SF Symbols "regular" weight is close to a 1.75 stroke at 16px.
@@ -114,6 +116,9 @@
         <SettingsView />
       {/if}
     {/key}
+
+    {#if store.activityOpen}<ActivityPanel />{/if}
+    {#if store.toast && !store.activityOpen}<ActivityToast />{/if}
 
     {#if store.selected.size}
       <div class="selbar glass" role="region" aria-label="Selection">

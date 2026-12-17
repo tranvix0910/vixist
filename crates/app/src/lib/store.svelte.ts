@@ -2,7 +2,7 @@
 
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import * as api from "./api";
-import type { Artifact, ManagerInfo, Operation, OpRecord, ScanProgress, ScanSummary, Settings } from "./api";
+import type { Artifact, ManagerInfo, Operation, OpLine, OpRecord, ScanProgress, ScanSummary, Settings } from "./api";
 
 export const views = ["Overview", "Projects", "Global & caches", "Packages", "Treemap", "Settings"] as const;
 export type View = (typeof views)[number];
@@ -41,6 +41,16 @@ class Store {
   jobs = new SvelteMap<string, Job>();
   /** Bumped when an operation finishes so package lists reload. */
   revision = $state(0);
+  /** Finished operations, newest first; null until operation_history loaded. */
+  history = $state.raw<OpRecord[] | null>(null);
+  activityOpen = $state(false);
+  /** Last finished operation, shown as a toast. */
+  toast = $state<OpRecord | null>(null);
+  /** Output lines of queued and running jobs. Read `logTick` to react to new lines. */
+  logs = new Map<string, OpLine[]>();
+  logTick = $state(0);
+  #logFrame = 0;
+  #toastTimer = 0;
 
   // Found events can arrive by the thousand; batch them into one array update per frame.
   #buffer: Artifact[] = [];
@@ -61,6 +71,17 @@ class Store {
       api.onOpStarted((id) => {
         const j = this.jobs.get(id);
         if (j) this.jobs.set(id, { ...j, running: true });
+      }),
+      api.onOpLine((l) => {
+        const log = this.logs.get(l.id);
+        if (!log) return;
+        // shortcut: keeps the last 5000 lines per job, enough for any install log we have seen.
+        if (log.push(l) > 5000) log.shift();
+        // Output can arrive in bursts; repaint once per frame.
+        this.#logFrame ||= requestAnimationFrame(() => {
+          this.#logFrame = 0;
+          this.logTick++;
+        });
       }),
       api.onOpDone((r) => this.#opDone(r)),
     ]);
@@ -113,12 +134,16 @@ class Store {
 
   /** Queue confirmed operations; `lines` are their previewed command lines. */
   async run(ops: Operation[], lines: string[]) {
-    ops.forEach((op, i) => this.jobs.set(op.id, { op, command_line: lines[i], running: false }));
+    ops.forEach((op, i) => {
+      this.jobs.set(op.id, { op, command_line: lines[i], running: false });
+      this.logs.set(op.id, []);
+    });
     for (const op of ops) {
       try {
         await api.runOperation(op);
       } catch (e) {
         this.jobs.delete(op.id);
+        this.logs.delete(op.id);
         this.error = String(e);
       }
     }
@@ -129,8 +154,21 @@ class Store {
     for (const j of this.jobs.values()) if (j.op.package.manager === manager && j.op.package.name === name) return j;
   }
 
+  async loadHistory() {
+    await this.#try(async () => (this.history = await api.operationHistory()));
+  }
+
+  async cancel(id: string) {
+    await this.#try(() => api.cancelOperation(id));
+  }
+
   #opDone(r: OpRecord) {
-    this.jobs.delete(r.id);
+    if (!this.jobs.delete(r.id)) return;
+    this.logs.delete(r.id);
+    this.history = [r, ...(this.history ?? []).filter((h) => h.id !== r.id)];
+    this.toast = r;
+    clearTimeout(this.#toastTimer);
+    this.#toastTimer = window.setTimeout(() => (this.toast = null), 6000);
     this.revision++;
   }
 

@@ -6,6 +6,7 @@
   import { store } from "../lib/store.svelte";
   import FullDiskAccess from "./FullDiskAccess.svelte";
   import ScanButton from "./ScanButton.svelte";
+  import ActivityButton from "./ActivityButton.svelte";
 
   let {
     title,
@@ -32,6 +33,7 @@
   </div>
   <div class="tools">
     {@render tools?.()}
+    {#if store.jobs.size || store.history?.length || store.view === "Packages"}<ActivityButton />{/if}
     {#if scan}<ScanButton />{/if}
   </div>
 </header>

@@ -241,7 +241,7 @@ const history: OpRecord[] = [
     outcome: "succeeded",
     exit_code: 0,
     duration_ms: 4200,
-    started_at: now - 3 * DAY,
+    started_at: now - DAY / 2,
     error: null,
   },
   {
@@ -319,7 +319,7 @@ function next(manager: string) {
   const out = [
     `$ ${job.line}`,
     `Resolving ${name}…`,
-    ...Array.from({ length: 14 }, (_, i) => `fetch ${name} chunk ${i + 1}/14 (${(i + 1) * 61} KB)`),
+    ...Array.from({ length: 40 }, (_, i) => `fetch ${name} chunk ${i + 1}/40 (${(i + 1) * 61} KB)`),
     `npm warn deprecated inflight@1.0.6: This module is not supported`,
     `${job.op.op} ${name}: done`,
   ];
