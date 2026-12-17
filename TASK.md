@@ -15,7 +15,7 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 
 - [x] [#5](https://github.com/tranvix0910/vixist/issues/5) Implement parallel directory walker
 - [x] [#6](https://github.com/tranvix0910/vixist/issues/6) Implement on-disk size calculation with hardlink dedup
-- [ ] [#7](https://github.com/tranvix0910/vixist/issues/7) Add npm / pnpm / yarn / bun project detection
+- [x] [#7](https://github.com/tranvix0910/vixist/issues/7) Add npm / pnpm / yarn / bun project detection
 - [ ] [#8](https://github.com/tranvix0910/vixist/issues/8) Add Terraform project detection
 - [ ] [#9](https://github.com/tranvix0910/vixist/issues/9) Add Rust project detection
 - [ ] [#10](https://github.com/tranvix0910/vixist/issues/10) Add Python project detection
@@ -23,8 +23,8 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 
 ## M2: Global providers + cache
 
-- [ ] [#12](https://github.com/tranvix0910/vixist/issues/12) Add npm global packages and cache provider
-- [ ] [#13](https://github.com/tranvix0910/vixist/issues/13) Add pnpm, yarn and bun store/cache providers
+- [x] [#12](https://github.com/tranvix0910/vixist/issues/12) Add npm global packages and cache provider
+- [x] [#13](https://github.com/tranvix0910/vixist/issues/13) Add pnpm, yarn and bun store/cache providers
 - [ ] [#14](https://github.com/tranvix0910/vixist/issues/14) Add Terraform plugin cache provider
 - [ ] [#15](https://github.com/tranvix0910/vixist/issues/15) Add Cargo and rustup provider
 - [ ] [#16](https://github.com/tranvix0910/vixist/issues/16) Add pip and uv cache provider
