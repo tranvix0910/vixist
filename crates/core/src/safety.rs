@@ -74,6 +74,12 @@ fn default_for(a: &Artifact) -> (Safety, String) {
         ("xcode", BuildOutput) => r(Safe, "Rebuilt by Xcode"),
         ("xcode", Other) => r(Review, "Holds release builds and debug symbols"),
         ("xcode", Toolchain) => r(Review, "Slow to restore, Xcode copies it again"),
+        // choco uninstall needs administrator rights (exit 1 / MSI 1603 otherwise), and
+        // many choco packages are system runtimes (KB updates, vcredist, dotnetfx).
+        ("chocolatey", Package) => r(
+            Keep,
+            "Uninstall from Packages: Chocolatey needs administrator rights",
+        ),
         ("cargo", BuildOutput) => r(Safe, "Rebuilt by cargo build"),
         ("cargo", Toolchain) => r(Review, "Reinstall with rustup toolchain install"),
         ("python", BuildOutput) => r(Safe, "Recreated when Python runs"),
@@ -233,6 +239,19 @@ mod tests {
         let globs: Vec<String> = globs.iter().map(|g| g.to_string()).collect();
         rate(std::slice::from_mut(&mut a), &globs);
         a
+    }
+
+    #[test]
+    fn chocolatey_packages_are_keep() {
+        let a = art(
+            "chocolatey",
+            ArtifactKind::Package,
+            root().join("chocolatey").join("lib").join("gh"),
+            Scope::Global,
+        );
+        let a = rated(a, &[]);
+        assert_eq!(a.safety, Safety::Keep);
+        assert!(a.safety_reason.contains("administrator"));
     }
 
     #[test]

@@ -104,12 +104,18 @@ fn artifact(name: &str, version: Option<String>, path: PathBuf, kind: ArtifactKi
 
 /// Registry caches, git checkouts, and binaries installed with `cargo install`.
 fn list_cargo_home(home: &Path) -> Vec<Artifact> {
-    let mut out: Vec<_> = ["registry/cache", "registry/src", "git"]
-        .into_iter()
-        .map(|rel| (rel, home.join(rel)))
-        .filter(|(_, p)| p.symlink_metadata().is_ok_and(|m| m.is_dir()))
-        .map(|(rel, p)| artifact(rel, None, p, ArtifactKind::Cache))
-        .collect();
+    // Join one component at a time: a "registry/src" literal keeps its `/` on Windows,
+    // giving `C:\Users\x\.cargo\registry/src`, which Explorer and the Trash API reject.
+    let mut out: Vec<_> = [
+        ("registry/cache", &["registry", "cache"][..]),
+        ("registry/src", &["registry", "src"]),
+        ("git", &["git"]),
+    ]
+    .into_iter()
+    .map(|(rel, parts)| (rel, parts.iter().fold(home.to_path_buf(), |p, c| p.join(c))))
+    .filter(|(_, p)| p.symlink_metadata().is_ok_and(|m| m.is_dir()))
+    .map(|(rel, p)| artifact(rel, None, p, ArtifactKind::Cache))
+    .collect();
 
     // Only bins listed in .crates2.json: bin/ also holds rustup's proxies (cargo, rustc).
     let Ok(json) = read_json(&home.join(".crates2.json")) else {
@@ -214,7 +220,7 @@ mod tests {
                     "registry/cache".into(),
                     None,
                     ArtifactKind::Cache,
-                    h.join("registry/cache")
+                    h.join("registry").join("cache")
                 ),
                 ("git".into(), None, ArtifactKind::Cache, h.join("git")),
                 (
@@ -226,6 +232,21 @@ mod tests {
             ]
         );
         assert!(list_cargo_home(&h.join("missing")).is_empty());
+    }
+
+    #[test]
+    fn cargo_home_paths_use_native_separators() {
+        let tmp = tempfile::tempdir().unwrap();
+        let h = tmp.path();
+        fs::create_dir_all(h.join("registry").join("cache")).unwrap();
+        fs::create_dir_all(h.join("registry").join("src")).unwrap();
+        for a in list_cargo_home(h) {
+            let rel = a.path.strip_prefix(h).unwrap();
+            // Every component is a real component, so no literal `/` survives on Windows.
+            assert!(rel
+                .components()
+                .all(|c| !c.as_os_str().to_string_lossy().contains('/')));
+        }
     }
 
     #[test]

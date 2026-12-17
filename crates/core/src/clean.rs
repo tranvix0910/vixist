@@ -373,13 +373,25 @@ fn clean_one(
         return Err("path does not exist".into());
     }
     if permanent {
-        remove_permanently(&item.path).map_err(|e| e.to_string())?;
+        remove_permanently(&item.path).map_err(|e| explain(&e.to_string()))?;
     } else {
         trash_context()
             .delete(&item.path)
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| explain(&e.to_string()))?;
     }
     Ok(item.size)
+}
+
+/// Add what to do next to the Windows errors users hit most when cleaning.
+fn explain(err: &str) -> String {
+    let hint = if err.contains("(os error 32)") {
+        "a program is using files in this folder; close it and try again"
+    } else if err.contains("(os error 5)") {
+        "a program may be using files in this folder, or it needs administrator rights; close programs that use it and try again"
+    } else {
+        return err.to_string();
+    };
+    format!("{err}: {hint}")
 }
 
 fn trash_context() -> trash::TrashContext {
@@ -595,6 +607,13 @@ mod tests {
 
     // Moves a freshly created temp dir into the real Trash / Recycle Bin.
     // Set VIXIST_SKIP_TRASH_TEST=1 on machines without a usable Trash.
+    #[test]
+    fn explains_windows_access_errors() {
+        assert!(explain("Access is denied. (os error 5)").contains("close programs"));
+        assert!(explain("in use (os error 32)").contains("close it"));
+        assert_eq!(explain("path does not exist"), "path does not exist");
+    }
+
     #[test]
     fn trash_moves_temp_dir() {
         if std::env::var_os("VIXIST_SKIP_TRASH_TEST").is_some() {
