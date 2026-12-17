@@ -140,6 +140,8 @@ export interface InstalledPackage {
   latest: string | null;
   size: number;
   path: string | null;
+  /** Homebrew cask; only casks can be purged. */
+  cask: boolean;
 }
 
 /** One row of list_outdated. */
@@ -154,6 +156,8 @@ export interface SearchHit {
   name: string;
   version: string | null;
   description: string | null;
+  /** Homebrew cask; install it with `cask: true`. */
+  cask: boolean;
 }
 
 export interface Operation {

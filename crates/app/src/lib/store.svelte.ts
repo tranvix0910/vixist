@@ -35,6 +35,8 @@ class Store {
 
   /** Package managers from list_managers; null until loaded. */
   managers = $state.raw<ManagerInfo[] | null>(null);
+  /** True when list_managers failed; the Packages view offers a retry. */
+  managersFailed = $state(false);
   /** Manager shown in the Packages view. */
   manager = $state("");
   /** Queued and running package operations by id. */
@@ -126,8 +128,14 @@ class Store {
   }
 
   async loadManagers() {
+    this.managersFailed = false;
     await this.#try(async () => {
-      this.managers = (await api.listManagers()).filter((m) => m.available);
+      try {
+        this.managers = (await api.listManagers()).filter((m) => m.available);
+      } catch (e) {
+        this.managersFailed = true;
+        throw e;
+      }
       if (!this.managers.some((m) => m.id === this.manager)) this.manager = this.managers[0]?.id ?? "";
     });
   }
@@ -170,6 +178,8 @@ class Store {
     clearTimeout(this.#toastTimer);
     this.#toastTimer = window.setTimeout(() => (this.toast = null), 6000);
     this.revision++;
+    // The backend rescanned this manager's provider; refresh the artifact lists too.
+    if (r.outcome === "succeeded") void this.#loadGlobal();
   }
 
   #flush() {

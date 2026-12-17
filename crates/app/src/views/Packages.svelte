@@ -28,6 +28,7 @@
   let query = $state("");
   let installed = $state.raw<InstalledPackage[] | null>(null);
   let outdated = $state.raw<Outdated[]>([]);
+  let outdatedError = $state<string | null>(null);
   let hits = $state.raw<SearchHit[] | null>(null);
   let searching = $state(false);
   let versions = $state<Record<string, string>>({});
@@ -48,7 +49,7 @@
   const hasUpdate = (p: { version: string | null; latest: string | null }) => !!p.latest && p.latest !== p.version;
 
   $effect(() => {
-    if (!store.managers) store.loadManagers();
+    if (!store.managers && !store.managersFailed) store.loadManagers();
   });
 
   // Reload when the manager changes or an operation finishes.
@@ -61,9 +62,10 @@
       (p) => !stale && (installed = p),
       (e) => !stale && ((installed = []), (store.error = String(e))),
     );
+    outdatedError = null;
     listOutdated(id).then(
       (o) => !stale && (outdated = o),
-      () => !stale && (outdated = []),
+      (e) => !stale && ((outdated = []), (outdatedError = String(e))),
     );
     return () => (stale = true);
   });
@@ -99,11 +101,11 @@
     store.manager = id;
   }
 
-  const ref = (name: string, version?: string): PackageRef => ({
+  const ref = (name: string, version?: string, cask = false): PackageRef => ({
     manager: store.manager,
     name,
     version: version?.trim() || null,
-    cask: false,
+    cask,
   });
   const op = (kind: OpKind, pkg: PackageRef): Operation => ({ id: crypto.randomUUID(), op: kind, package: pkg });
   const ask = (kind: OpKind, names: string[]) => (sheet = names.map((n) => op(kind, ref(n))));
@@ -112,7 +114,8 @@
     const items: MenuItem[] = [];
     if (can("upgrade")) items.push({ label: "Update", disabled: !hasUpdate(p), onselect: () => ask("upgrade", [p.name]) });
     if (can("uninstall")) items.push({ label: "Uninstall…", danger: true, onselect: () => ask("uninstall", [p.name]) });
-    if (can("purge"))
+    // Homebrew purges (--zap) casks only.
+    if (can("purge") && (p.cask || p.manager !== "brew"))
       items.push({ label: "Uninstall and Remove Data…", danger: true, onselect: () => ask("purge", [p.name]) });
     return items;
   }
@@ -146,7 +149,13 @@
     </label>
   {/snippet}
 
-  {#if store.managers && !store.managers.length}
+  {#if store.managersFailed}
+    <div class="empty">
+      <PackageSearch size={28} />
+      <p>Package managers could not be loaded.</p>
+      <button onclick={() => store.loadManagers()}>Retry</button>
+    </div>
+  {:else if store.managers && !store.managers.length}
     <div class="empty">
       <PackageSearch size={28} />
       <p>No supported package manager was found on this computer.</p>
@@ -275,6 +284,8 @@
               </li>
             {/each}
           </ul>
+        {:else if outdatedError}
+          <p class="empty muted" role="alert">Could not check for updates: {outdatedError}</p>
         {:else}
           <p class="empty muted">Everything is up to date.</p>
         {/if}
@@ -287,7 +298,7 @@
         <p class="empty muted" role="status"><LoaderCircle size={15} class="spin" /> Searching…</p>
       {:else if hits?.length}
         <ul class="list" aria-label="Search results" aria-busy={searching}>
-          {#each hits as h (h.name)}
+          {#each hits as h (`${h.name}:${h.cask}`)}
             {@const job = store.jobFor(store.manager, h.name)}
             <li class="row hit">
               <span class="what">
@@ -309,7 +320,7 @@
                   <button
                     class="primary"
                     aria-label="Install {h.name}"
-                    onclick={() => (sheet = [op("install", ref(h.name, versions[h.name]))])}
+                    onclick={() => (sheet = [op("install", ref(h.name, versions[h.name], h.cask))])}
                   >
                     <Download size={14} /> Install
                   </button>

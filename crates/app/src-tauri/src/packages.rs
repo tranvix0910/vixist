@@ -337,4 +337,61 @@ mod tests {
         assert_eq!(provider_id("brew"), "homebrew");
         assert_eq!(provider_id("npm"), "npm");
     }
+
+    /// Real end to end run of the commands behind the Packages view: list, outdated, search,
+    /// preview, then install + uninstall npm `is-number` (and brew `hello` on macOS) through
+    /// the job runner, as run_operation does. `cargo test -p vixist-app -- --ignored e2e`.
+    #[test]
+    #[ignore = "installs real packages"]
+    fn e2e_real_managers() {
+        let mut targets = vec![("npm", "is-number")];
+        if cfg!(target_os = "macos") {
+            targets.push(("brew", "hello"));
+        }
+        let ids: Vec<_> = list_managers()
+            .into_iter()
+            .filter(|m| m.available)
+            .map(|m| m.id)
+            .collect();
+        let runner = JobRunner::default();
+        let all = vixist_providers::managers();
+        for (manager, name) in targets {
+            assert!(ids.contains(&manager), "{manager} not available: {ids:?}");
+            let has = || {
+                list_packages(manager.into())
+                    .unwrap()
+                    .iter()
+                    .any(|p| p.name == name)
+            };
+            assert!(
+                !has(),
+                "{manager}:{name} already installed; not touching it"
+            );
+            list_outdated(Some(manager.into())).unwrap();
+            let hits = search_packages(manager.into(), name.into()).unwrap();
+            assert!(
+                hits.iter().any(|h| h.name == name),
+                "{manager}: no hit for {name}"
+            );
+            for (op, want) in [(OpKind::Install, true), (OpKind::Uninstall, false)] {
+                let r = req(op, manager, name);
+                println!("{}", preview_operation(r.clone()).unwrap());
+                let (tx, rx) = mpsc::channel();
+                runner.submit(r, build(&all, &req(op, manager, name)).unwrap(), tx);
+                let mut lines = 0;
+                let rec = loop {
+                    match rx.recv().unwrap() {
+                        JobEvent::Line { .. } => lines += 1,
+                        JobEvent::Done(rec) => break rec,
+                        JobEvent::Started { .. } => {}
+                    }
+                };
+                assert_eq!(rec.outcome, job::Outcome::Succeeded, "{rec:?}");
+                assert!(lines > 0, "no live output for {}", rec.command_line);
+                assert_eq!(has(), want, "{manager}:{name} after {op:?}");
+            }
+        }
+        let e = preview_operation(req(OpKind::Uninstall, "npm", "npm")).unwrap_err();
+        assert!(e.contains("refused"), "{e}");
+    }
 }

@@ -205,6 +205,7 @@ const pkg = (manager: string, name: string, version: string, latest: string | nu
   latest,
   size,
   path: manager === "npm" ? `/opt/homebrew/lib/node_modules/${name}` : null,
+  cask: false,
 });
 const installed: Record<string, InstalledPackage[]> = {
   npm: [
@@ -225,12 +226,13 @@ const installed: Record<string, InstalledPackage[]> = {
   pnpm: [],
 };
 const catalog: SearchHit[] = [
-  { name: "is-number", version: "7.0.0", description: "Returns true if a number or string value is a finite number." },
-  { name: "is-odd", version: "3.0.1", description: "Returns true if the given number is odd." },
-  { name: "hello", version: "2.12.2", description: "Program providing model for GNU coding standards and practices" },
-  { name: "prettier", version: "3.6.2", description: "Prettier is an opinionated code formatter" },
-  { name: "jq", version: "1.8.1", description: "Lightweight and flexible command-line JSON processor" },
-  { name: "httpie", version: "3.2.4", description: "User-friendly cURL replacement (command-line HTTP client)" },
+  { name: "is-number", version: "7.0.0", description: "Returns true if a number or string value is a finite number.", cask: false },
+  { name: "is-odd", version: "3.0.1", description: "Returns true if the given number is odd.", cask: false },
+  { name: "hello", version: "2.12.2", description: "Program providing model for GNU coding standards and practices", cask: false },
+  { name: "prettier", version: "3.6.2", description: "Prettier is an opinionated code formatter", cask: false },
+  { name: "jq", version: "1.8.1", description: "Lightweight and flexible command-line JSON processor", cask: false },
+  { name: "firefox", version: "141.0", description: "Web browser (cask)", cask: true },
+  { name: "httpie", version: "3.2.4", description: "User-friendly cURL replacement (command-line HTTP client)", cask: false },
 ];
 const history: OpRecord[] = [
   {
