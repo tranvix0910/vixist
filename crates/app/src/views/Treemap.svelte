@@ -1,12 +1,22 @@
 <script lang="ts">
   import { hierarchy, treemap, treemapSquarify, type HierarchyRectangularNode } from "d3-hierarchy";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import FolderOpen from "@lucide/svelte/icons/folder-open";
+  import X from "@lucide/svelte/icons/x";
   import type { Artifact } from "../lib/api";
   import { revealPath } from "../lib/api";
   import { store } from "../lib/store.svelte";
   import { ago, bytes, scopeLabel } from "../lib/format";
+  import { providerStyle } from "../lib/providers";
+  import Page from "../components/Page.svelte";
+  import ProviderIcon from "../components/ProviderIcon.svelte";
 
   type Node = { name: string; children?: Node[]; artifact?: Artifact; size?: number };
   type Cell = HierarchyRectangularNode<Node>;
+
+  const GAP = 3;
+  const HEAD = 22;
+  const REVEAL = navigator.userAgent.includes("Windows") ? "Show in Explorer" : "Reveal in Finder";
 
   let width = $state(0);
   let height = $state(0);
@@ -33,11 +43,12 @@
     treemap<Node>()
       .tile(treemapSquarify)
       .size([width, height])
-      .paddingInner(1)
-      .paddingTop((d) => (d.depth === 1 && !provider ? 18 : 0))
+      .paddingInner(GAP)
+      .paddingOuter((d) => (d.depth === 1 ? 2 : 0))
+      .paddingTop((d) => (d.depth === 1 && !provider ? HEAD : d.depth === 1 ? 2 : 0))
       .round(true)(root);
     // Sub-pixel cells are invisible anyway; skipping them keeps full scans fast.
-    return (root.descendants() as Cell[]).filter((c) => c.depth > 0 && c.x1 - c.x0 >= 1 && c.y1 - c.y0 >= 1);
+    return (root.descendants() as Cell[]).filter((c) => c.depth > 0 && c.x1 - c.x0 >= 2 && c.y1 - c.y0 >= 2);
   });
 
   function open(c: Cell) {
@@ -52,128 +63,192 @@
     }
   }
 
-  const fill = (c: Cell) =>
-    c.data.artifact
-      ? store.selected.has(c.data.artifact.path)
-        ? "var(--accent)"
-        : c.data.artifact.stale || c.data.artifact.scope.type === "cache"
-          ? "color-mix(in srgb, var(--accent) 45%, var(--bg))"
-          : "color-mix(in srgb, var(--accent) 22%, var(--bg))"
-      : "var(--bg-side)";
+  const providerOf = (c: Cell) => (c.data.artifact ? c.data.artifact.provider : c.data.name);
+  /** Leaf tint: selected = accent, reclaimable (cache or stale) = stronger provider tint. */
+  const fill = (c: Cell) => {
+    const a = c.data.artifact;
+    if (!a) return "var(--bg-hover)";
+    if (store.selected.has(a.path)) return "var(--accent)";
+    const pct = a.stale || a.scope.type === "cache" ? 58 : 32;
+    return `color-mix(in srgb, ${providerStyle(a.provider).color} ${pct}%, var(--bg-content))`;
+  };
+  const radius = (w: number, h: number, depth: number) => Math.min(depth === 1 ? 12 : 8, w / 3, h / 3);
 </script>
 
-<header>
-  <h1>Treemap</h1>
-  <nav class="crumbs" aria-label="Breadcrumb">
-    <button class="link" onclick={() => (provider = null)} aria-current={provider ? undefined : "page"}>All</button>
-    {#if provider}<span class="muted">/</span><span aria-current="page">{provider}</span>{/if}
-  </nav>
-  <span class="muted legend">Darker: caches and stale projects. Click a group to drill down, an item for details.</span>
-</header>
+<Page title="Treemap" scroll={false}>
+  {#snippet tools()}
+    <nav class="crumbs glass" aria-label="Breadcrumb">
+      <button class="crumb" onclick={() => (provider = null)} aria-current={provider ? undefined : "page"}>
+        All items
+      </button>
+      {#if provider}
+        <ChevronRight size={13} class="sep" aria-hidden="true" />
+        <span class="crumb current" aria-current="page">
+          <ProviderIcon {provider} size={16} />
+          {providerStyle(provider).label}
+        </span>
+      {/if}
+    </nav>
+  {/snippet}
 
-<div class="wrap">
-  <div class="map" bind:clientWidth={width} bind:clientHeight={height} role="presentation" onmouseleave={() => (hover = null)}>
-    <svg {width} {height} role="tree" aria-label="Disk usage treemap">
-      {#each cells as c}
-        {@const w = c.x1 - c.x0}
-        {@const h = c.y1 - c.y0}
-        {@const big = w > 48 && h > 16}
-        <g
-          transform="translate({c.x0},{c.y0})"
-          role="treeitem"
-          aria-selected={c.data.artifact ? detail === c.data.artifact : undefined}
-          aria-label="{c.data.name}, {bytes(c.value ?? 0)}"
-          tabindex={big ? 0 : -1}
-          onclick={(e) => {
-            e.stopPropagation();
-            open(c);
-          }}
-          onkeydown={(e) => key(e, c)}
-          onmousemove={(e) => {
-            e.stopPropagation();
-            hover = { cell: c, x: e.offsetX, y: e.offsetY };
-          }}
+  <p class="hint secondary">
+    Brighter tiles are caches and stale projects. Click a group to drill down, an item for details.
+  </p>
+  <div class="wrap">
+    <div
+      class="map"
+      bind:clientWidth={width}
+      bind:clientHeight={height}
+      role="presentation"
+      onmouseleave={() => (hover = null)}
+    >
+      <svg {width} {height} role="tree" aria-label="Disk usage treemap">
+        {#each cells as c}
+          {@const w = c.x1 - c.x0}
+          {@const h = c.y1 - c.y0}
+          {@const group = !c.data.artifact}
+          {@const label = group ? !provider && w > 60 : w > 56 && h > 34}
+          <g
+            transform="translate({c.x0},{c.y0})"
+            role="treeitem"
+            aria-selected={c.data.artifact ? detail === c.data.artifact : undefined}
+            aria-label="{group ? providerStyle(c.data.name).label : c.data.name}, {bytes(c.value ?? 0)}"
+            tabindex={w > 40 && h > 20 ? 0 : -1}
+            class:group
+            onclick={(e) => {
+              e.stopPropagation();
+              open(c);
+            }}
+            onkeydown={(e) => key(e, c)}
+            onmousemove={(e) => {
+              e.stopPropagation();
+              hover = { cell: c, x: e.offsetX, y: e.offsetY };
+            }}
+          >
+            <rect width={w} height={h} rx={radius(w, h, c.depth)} fill={fill(c)} />
+            {#if label}
+              <clipPath id="clip-{c.x0}-{c.y0}-{c.depth}">
+                <rect width={w - 8} height={h} />
+              </clipPath>
+              <text
+                x="8"
+                y={group ? 15 : 17}
+                class:head={group}
+                class:on-accent={c.data.artifact && store.selected.has(c.data.artifact.path)}
+                clip-path="url(#clip-{c.x0}-{c.y0}-{c.depth})"
+              >
+                {group ? providerStyle(c.data.name).label : c.data.name}
+                {#if group || h > 48}<tspan class="size" x={group ? undefined : 8} dy={group ? 0 : 15}
+                    >{group ? "  " : ""}{bytes(c.value ?? 0)}</tspan
+                  >{/if}
+              </text>
+            {/if}
+          </g>
+        {/each}
+      </svg>
+      {#if !cells.length}
+        <div class="empty">
+          <p>Nothing to show</p>
+          <p class="secondary">Run a scan first.</p>
+        </div>
+      {/if}
+      {#if hover}
+        {@const hp = providerOf(hover.cell)}
+        <div
+          class="tip glass"
+          role="tooltip"
+          style:left="{Math.max(4, Math.min(hover.x + 14, width - 270))}px"
+          style:top="{Math.max(4, Math.min(hover.y + 14, height - 70))}px"
         >
-          <rect width={w} height={h} fill={fill(c)} class:group={!c.data.artifact} />
-          {#if big}
-            <text x="4" y="13" class:head={!c.data.artifact}>
-              {c.data.name} <tspan class="size">{bytes(c.value ?? 0)}</tspan>
-            </text>
+          <div class="tip-head">
+            <ProviderIcon provider={hp} size={16} />
+            <strong class="truncate">{hover.cell.data.artifact ? hover.cell.data.name : providerStyle(hp).label}</strong>
+            <span class="num">{bytes(hover.cell.value ?? 0)}</span>
+          </div>
+          {#if hover.cell.data.artifact}
+            <div class="secondary truncate">{hover.cell.data.artifact.path}</div>
+          {:else}
+            <div class="secondary">{(hover.cell.children?.length ?? 0).toLocaleString()} items</div>
           {/if}
-        </g>
-      {/each}
-    </svg>
-    {#if !cells.length}<p class="muted empty">Nothing to show. Run a scan first.</p>{/if}
-    {#if hover}
-      <div
-        class="tip"
-        role="tooltip"
-        style:left="{Math.min(hover.x + 12, width - 260)}px"
-        style:top="{Math.min(hover.y + 12, height - 60)}px"
-      >
-        <strong>{hover.cell.data.name}</strong>
-        {bytes(hover.cell.value ?? 0)}
-        {#if hover.cell.data.artifact}<div class="muted truncate">{hover.cell.data.artifact.path}</div>{/if}
-      </div>
+        </div>
+      {/if}
+    </div>
+
+    {#if detail}
+      {@const a = detail}
+      <aside class="card" aria-label="Details">
+        <div class="aside-head">
+          <ProviderIcon provider={a.provider} size={28} />
+          <h2>{a.name}</h2>
+          <button class="plain icon" aria-label="Close details" onclick={() => (detail = null)}><X size={15} /></button>
+        </div>
+        <p class="big num">{bytes(a.size)}</p>
+        <dl>
+          <dt>Provider</dt>
+          <dd>{providerStyle(a.provider).label}</dd>
+          <dt>Scope</dt>
+          <dd>{scopeLabel[a.scope.type]}</dd>
+          <dt>Kind</dt>
+          <dd>{a.kind.replace("_", " ")}</dd>
+          {#if a.version}<dt>Version</dt>
+            <dd>{a.version}</dd>{/if}
+          {#if a.last_used}<dt>Last used</dt>
+            <dd>{ago(a.last_used)} {#if a.stale}<span class="capsule">Stale</span>{/if}</dd>{/if}
+          <dt>Path</dt>
+          <dd class="path">{a.path}</dd>
+        </dl>
+        <div class="aside-actions">
+          <button onclick={() => revealPath(a.path).catch((e) => (store.error = String(e)))}>
+            <FolderOpen size={15} />
+            {REVEAL}
+          </button>
+          <button
+            class:primary={!store.selected.has(a.path)}
+            onclick={() => (store.selected.has(a.path) ? store.selected.delete(a.path) : store.selected.add(a.path))}
+          >
+            {store.selected.has(a.path) ? "Deselect" : "Select"}
+          </button>
+        </div>
+      </aside>
     {/if}
   </div>
-
-  {#if detail}
-    {@const a = detail}
-    <aside aria-label="Details">
-      <div class="aside-head">
-        <h2>{a.name}</h2>
-        <button class="link" aria-label="Close details" onclick={() => (detail = null)}>✕</button>
-      </div>
-      <dl>
-        <dt>Size</dt>
-        <dd>{bytes(a.size)}</dd>
-        <dt>Provider</dt>
-        <dd>{a.provider}</dd>
-        <dt>Scope</dt>
-        <dd>{scopeLabel[a.scope.type]}</dd>
-        <dt>Kind</dt>
-        <dd>{a.kind.replace("_", " ")}</dd>
-        {#if a.version}<dt>Version</dt>
-          <dd>{a.version}</dd>{/if}
-        {#if a.last_used}<dt>Last used</dt>
-          <dd>{ago(a.last_used)}{a.stale ? " (stale)" : ""}</dd>{/if}
-        <dt>Path</dt>
-        <dd class="path">{a.path}</dd>
-      </dl>
-      <div class="aside-actions">
-        <button onclick={() => revealPath(a.path).catch((e) => (store.error = String(e)))}>Reveal</button>
-        <button onclick={() => (store.selected.has(a.path) ? store.selected.delete(a.path) : store.selected.add(a.path))}>
-          {store.selected.has(a.path) ? "Deselect" : "Select"}
-        </button>
-      </div>
-    </aside>
-  {/if}
-</div>
+</Page>
 
 <style>
-  header {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    margin-bottom: 12px;
-  }
   .crumbs {
     display: flex;
-    gap: 6px;
     align-items: center;
+    gap: 2px;
+    height: 28px;
+    padding: 0 4px;
+    border-radius: var(--r-capsule);
+    box-shadow:
+      inset 0 1px 0 var(--glass-highlight),
+      0 0 0 0.5px var(--glass-border),
+      var(--shadow-sm);
   }
-  .legend {
-    margin-left: auto;
+  .crumbs :global(.sep) {
+    color: var(--fg-tertiary);
   }
-  .link {
-    border: 0;
-    padding: 0 2px;
+  .crumb {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding: 0 10px;
+    border-radius: var(--r-capsule);
     background: none;
-    color: var(--accent);
+    box-shadow: none;
+    font-weight: 500;
+    color: var(--accent-text);
   }
-  .link[aria-current="page"] {
-    color: inherit;
+  .crumb[aria-current="page"],
+  .crumb.current {
+    color: var(--fg);
+  }
+  .hint {
+    margin: -4px 0 10px;
+    flex: none;
   }
   .wrap {
     display: flex;
@@ -193,80 +268,118 @@
     display: block;
   }
   g {
-    cursor: pointer;
     outline: none;
   }
-  g:focus-visible rect {
-    stroke: var(--fg);
-    stroke-width: 2;
+  g rect {
+    transition: filter var(--t-fast) var(--ease);
   }
-  rect.group {
-    stroke: var(--border);
+  g:focus-visible > rect:first-child {
+    stroke: var(--accent);
+    stroke-width: 3;
   }
-  g:hover > rect:not(.group) {
-    filter: brightness(1.1);
+  g:not(.group):hover > rect:first-child {
+    filter: brightness(1.08) saturate(1.1);
   }
   text {
     font-size: 11px;
+    font-weight: 500;
     fill: var(--fg);
     pointer-events: none;
   }
   text.head {
     font-weight: 600;
   }
+  text.on-accent {
+    fill: #fff;
+  }
   .size {
-    fill: var(--fg-muted);
+    fill: var(--fg);
+    fill-opacity: 0.72;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+  text.on-accent .size {
+    fill: rgb(255 255 255 / 85%);
   }
   .tip {
     position: absolute;
-    max-width: 260px;
-    padding: 6px 8px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-    box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+    z-index: 5;
+    width: 260px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    background: var(--glass-bg-strong);
     pointer-events: none;
+  }
+  .tip-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tip-head strong {
+    flex: 1;
   }
   .empty {
     position: absolute;
     inset: 0;
-    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--fg-secondary);
+  }
+  .empty p:first-child {
+    font-size: 15px;
+    font-weight: 600;
   }
   aside {
-    width: 240px;
+    width: 260px;
     flex: none;
-    padding: 12px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    padding: 14px;
     overflow: auto;
+    animation: in var(--t-med) var(--ease);
+  }
+  @keyframes in {
+    from {
+      opacity: 0;
+      transform: translateX(8px);
+    }
   }
   .aside-head {
     display: flex;
-    justify-content: space-between;
-    gap: 8px;
+    align-items: center;
+    gap: 10px;
   }
   .aside-head h2 {
-    color: var(--fg);
+    flex: 1;
     font-size: 13px;
     word-break: break-all;
+  }
+  .big {
+    margin: 10px 0 4px;
+    font-size: 22px;
+    font-weight: 700;
+    text-align: left;
   }
   dl {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 4px 8px;
-    margin: 8px 0 12px;
+    gap: 6px 10px;
+    margin: 8px 0 14px;
   }
   dt {
-    color: var(--fg-muted);
+    color: var(--fg-secondary);
   }
   dd {
     margin: 0;
   }
   .path {
     word-break: break-all;
+    -webkit-user-select: text;
+    user-select: text;
   }
   .aside-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
 </style>

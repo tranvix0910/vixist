@@ -2,6 +2,7 @@
   // macOS only: without Full Disk Access, scans silently skip protected folders. Explain and link.
   import { onMount } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
+  import ShieldAlert from "@lucide/svelte/icons/shield-exclamation-point";
   import { checkFullDiskAccess, isTauri } from "../lib/api";
 
   const SETTINGS_URL = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
@@ -18,14 +19,17 @@
 </script>
 
 {#if missing}
-  <div class="banner" role="alert">
-    <strong>Vixist does not have Full Disk Access.</strong>
-    <p>Some folders (Library, Mail, other apps' containers) are skipped, so sizes may be incomplete.</p>
-    <ol>
-      <li>Open System Settings, Privacy &amp; Security, Full Disk Access.</li>
-      <li>Turn on Vixist (use + to add it if it is not listed).</li>
-      <li>Quit and reopen Vixist, then scan again.</li>
-    </ol>
+  <div class="banner card" role="alert">
+    <span class="icon"><ShieldAlert size={20} /></span>
+    <div class="body">
+      <strong>Vixist does not have Full Disk Access</strong>
+      <p class="muted">Some folders (Library, Mail, other apps' containers) are skipped, so sizes may be incomplete.</p>
+      <ol class="muted">
+        <li>Open System Settings, Privacy &amp; Security, Full Disk Access.</li>
+        <li>Turn on Vixist (use + to add it if it is not listed).</li>
+        <li>Quit and reopen Vixist, then scan again.</li>
+      </ol>
+    </div>
     <div class="actions">
       <button
         class="primary"
@@ -40,23 +44,37 @@
 
 <style>
   .banner {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    flex: none;
     margin-bottom: 16px;
-    padding: 12px 14px;
-    border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--border));
-    border-left: 3px solid var(--accent);
-    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .icon {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    flex: none;
+    color: var(--accent-text);
     background: var(--accent-soft);
   }
-  p,
-  ol {
-    margin: 4px 0;
+  .body {
+    flex: 1;
+    min-width: 0;
+  }
+  p {
+    margin: 2px 0 4px;
   }
   ol {
-    padding-left: 20px;
+    margin: 0;
+    padding-left: 18px;
   }
   .actions {
     display: flex;
-    gap: 8px;
-    margin-top: 8px;
+    flex-direction: column;
+    gap: 6px;
   }
 </style>

@@ -1,9 +1,14 @@
 <script lang="ts">
-  // Clean flow: plan_clean preview -> choose Trash/Permanent (permanent needs an extra confirm)
-  // -> execute_clean -> result summary -> refresh the store.
+  // Clean flow as a macOS sheet: plan_clean preview -> choose Trash/Permanent (permanent needs an
+  // extra confirm) -> execute_clean -> result summary -> refresh the store.
+  import CircleCheck from "@lucide/svelte/icons/circle-check";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Trash from "@lucide/svelte/icons/trash";
+  import TriangleAlert from "@lucide/svelte/icons/triangle-exclamation-point";
   import { executeClean, planClean, type CleanPlan, type CleanReport } from "../lib/api";
   import { store } from "../lib/store.svelte";
   import { bytes } from "../lib/format";
+  import ProviderIcon from "./ProviderIcon.svelte";
 
   let { paths, onclose }: { paths: string[]; onclose: () => void } = $props();
 
@@ -14,6 +19,7 @@
   let running = $state(false);
   let report = $state<CleanReport | null>(null);
   let error = $state<string | null>(null);
+  const plural = (n: number) => `${n.toLocaleString()} item${n === 1 ? "" : "s"}`;
 
   $effect(() => {
     dialog.showModal();
@@ -22,6 +28,11 @@
       (e) => (error = String(e)),
     );
   });
+
+  function setMode(p: boolean) {
+    permanent = p;
+    confirmed = false;
+  }
 
   async function run() {
     running = true;
@@ -43,6 +54,7 @@
 
 <dialog
   bind:this={dialog}
+  class="sheet glass"
   aria-labelledby="clean-title"
   oncancel={(e) => {
     e.preventDefault();
@@ -50,51 +62,99 @@
   }}
 >
   {#if report}
-    <h1 id="clean-title">Clean finished</h1>
-    <p>
-      Freed <strong>{bytes(report.freed_bytes)}</strong> from {report.cleaned.length} item{report.cleaned.length === 1 ? "" : "s"}{permanent
-        ? ""
-        : ", moved to the Trash"}.
-    </p>
+    <div class="head">
+      <span class="badge ok"><CircleCheck size={22} /></span>
+      <div>
+        <h1 id="clean-title">Clean finished</h1>
+        <p class="muted">
+          Freed <strong class="fg num">{bytes(report.freed_bytes)}</strong> from {plural(report.cleaned.length)}{permanent
+            ? ""
+            : ", moved to the Trash"}.
+        </p>
+      </div>
+    </div>
     {#if report.failed.length}
-      <h2 class="error">{report.failed.length} failed</h2>
+      <h2 class="error sub">{report.failed.length} failed</h2>
       <ul class="list">
         {#each report.failed as f}
-          <li><span class="truncate" title={f.path}>{f.path}</span><span class="error">{f.error}</span></li>
+          <li class="fail">
+            <span class="truncate" title={f.path}>{f.path}</span>
+            <span class="error secondary truncate" title={f.error}>{f.error}</span>
+          </li>
         {/each}
       </ul>
     {/if}
     <footer><button class="primary" onclick={onclose}>Done</button></footer>
   {:else}
-    <h1 id="clean-title">Clean {paths.length} item{paths.length === 1 ? "" : "s"}</h1>
+    <div class="head">
+      <span class="badge" class:warn={permanent}>
+        {#if permanent}<TriangleAlert size={22} />{:else}<Trash size={22} />{/if}
+      </span>
+      <div>
+        <h1 id="clean-title">Clean {plural(paths.length)}?</h1>
+        {#if plan}
+          <p class="muted">
+            This frees <strong class="fg num">{bytes(plan.total_bytes)}</strong>{permanent
+              ? " permanently."
+              : ". Items go to the Trash and can be restored."}
+          </p>
+        {:else if !error}
+          <p class="muted">Preparing preview…</p>
+        {/if}
+      </div>
+    </div>
+
     {#if !plan && !error}
-      <p class="muted">Preparing preview...</p>
+      <ul class="list" aria-busy="true">
+        {#each { length: Math.min(paths.length, 4) } as _}
+          <li><span class="skeleton" style="height: 12px"></span></li>
+        {/each}
+      </ul>
     {:else if plan}
-      <p>This frees <strong>{bytes(plan.total_bytes)}</strong>.</p>
       <ul class="list">
         {#each plan.items as a (a.path)}
           <li>
-            <span class="truncate" title={a.path}>{a.path}</span>
+            <ProviderIcon provider={a.provider} size={18} />
+            <span class="what">
+              <span class="truncate">{a.name}</span>
+              <span class="secondary truncate" title={a.path}>{a.path}</span>
+            </span>
             <span class="num">{bytes(a.size)}</span>
           </li>
         {/each}
       </ul>
       {#if plan.items.length < paths.length}
-        <p class="muted">{paths.length - plan.items.length} selected paths are no longer known and will be skipped.</p>
+        <p class="secondary">{paths.length - plan.items.length} selected paths are no longer known and will be skipped.</p>
       {/if}
-      <fieldset disabled={running}>
-        <legend class="muted">Delete mode</legend>
-        <label><input type="radio" bind:group={permanent} value={false} /> Move to Trash (recoverable)</label>
-        <label><input type="radio" bind:group={permanent} value={true} /> Delete permanently</label>
-        {#if permanent}
-          <label class="confirm">
-            <input type="checkbox" bind:checked={confirmed} /> I understand these files cannot be recovered.
+
+      <div class="mode">
+        <span id="mode-label" class="muted">Delete mode</span>
+        <div class="segmented" role="radiogroup" aria-labelledby="mode-label">
+          <button role="radio" aria-checked={!permanent} disabled={running} onclick={() => setMode(false)}>
+            Move to Trash
+          </button>
+          <button role="radio" aria-checked={permanent} disabled={running} onclick={() => setMode(true)}>
+            Delete Permanently
+          </button>
+        </div>
+      </div>
+      {#if permanent}
+        <div class="warning" role="alert">
+          <TriangleAlert size={16} />
+          <label>
+            <input type="checkbox" bind:checked={confirmed} disabled={running} />
+            I understand these files cannot be recovered.
           </label>
-        {/if}
-      </fieldset>
+        </div>
+      {/if}
     {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    {#if running}<p class="muted" role="status">Cleaning... this can take a while for large folders.</p>{/if}
+    {#if running}
+      <div class="progress" role="status">
+        <div class="track"><span></span></div>
+        <span class="secondary">Cleaning… this can take a while for large folders.</span>
+      </div>
+    {/if}
     <footer>
       <button onclick={close} disabled={running}>Cancel</button>
       <button
@@ -102,69 +162,170 @@
         onclick={run}
         disabled={!plan?.items.length || running || (permanent && !confirmed)}
       >
-        {permanent ? "Delete permanently" : "Move to Trash"}
+        {#if running}<LoaderCircle size={15} class="spin" />{/if}
+        {permanent ? "Delete Permanently" : "Move to Trash"}
       </button>
     </footer>
   {/if}
 </dialog>
 
 <style>
-  dialog {
-    width: min(640px, 90vw);
+  /* Sheet attached to the top of the window, sliding down. */
+  .sheet {
+    width: min(560px, calc(100vw - 48px));
+    max-height: calc(100vh - 40px);
+    margin: 0 auto;
+    top: 0;
     padding: 20px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--bg);
+    border: 0;
+    border-radius: 0 0 var(--r-panel) var(--r-panel);
     color: var(--fg);
-    box-shadow: 0 12px 40px rgb(0 0 0 / 25%);
+    background: var(--glass-bg-strong);
+    box-shadow:
+      inset 0 -0.5px 0 var(--glass-border),
+      0 0 0 0.5px var(--glass-border),
+      var(--shadow-lg);
+    animation: sheet-in var(--t-med) var(--ease);
+    overflow: auto;
   }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 35%);
+  .sheet::backdrop {
+    background: light-dark(rgb(0 0 0 / 18%), rgb(0 0 0 / 40%));
+    animation: fade var(--t-med) var(--ease);
+  }
+  @keyframes sheet-in {
+    from {
+      transform: translateY(-100%);
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  .head {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    margin-bottom: 14px;
   }
   h1 {
-    margin-bottom: 8px;
+    font-size: 15px;
+    margin-bottom: 2px;
+  }
+  .fg {
+    color: var(--fg);
+  }
+  .badge {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    flex: none;
+    color: var(--accent-text);
+    background: var(--accent-soft);
+  }
+  .badge.warn {
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
+  .badge.ok {
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 14%, transparent);
+  }
+  .sub {
+    font-size: 12px;
+    margin: 4px 0 6px;
   }
   .list {
     list-style: none;
-    margin: 8px 0;
+    margin: 0 0 10px;
     padding: 0;
     max-height: 240px;
     overflow: auto;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
+    background: var(--bg-content);
+    box-shadow: 0 0 0 0.5px var(--separator);
   }
   .list li {
     display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 12px;
-    padding: 4px 8px;
-    border-bottom: 1px solid var(--border);
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 12px;
+    border-top: 0.5px solid var(--separator);
   }
-  .list li:last-child {
-    border-bottom: 0;
+  .list li:first-child {
+    border-top: 0;
   }
-  fieldset {
+  .list li.fail {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .what {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    border: 0;
-    margin: 12px 0 0;
-    padding: 0;
+    min-width: 0;
   }
-  legend {
-    padding: 0 0 4px;
+  .mode {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 14px;
   }
-  .confirm {
-    margin-top: 4px;
+  .warning {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 8px 12px;
+    border-radius: var(--r-control);
     color: var(--danger);
+    background: var(--danger-soft);
   }
-  input {
-    accent-color: var(--accent);
+  .warning label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .warning input {
+    accent-color: var(--danger-fill);
+  }
+  .progress {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 14px;
+  }
+  .track {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--bg-active);
+    overflow: hidden;
+  }
+  .track span {
+    display: block;
+    width: 35%;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--accent);
+    animation: slide 1.2s var(--ease) infinite;
+  }
+  @keyframes slide {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(300%);
+    }
   }
   footer {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-    margin-top: 16px;
+    margin-top: 18px;
+  }
+  footer button {
+    min-width: 88px;
   }
 </style>
