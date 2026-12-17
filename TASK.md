@@ -36,7 +36,7 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 ## M3: Desktop app
 
 - [x] [#21](https://github.com/tranvix0910/vixist/issues/21) Scaffold Tauri 2 app with Svelte + TypeScript
-- [ ] [#22](https://github.com/tranvix0910/vixist/issues/22) Expose core through Tauri commands and events
+- [x] [#22](https://github.com/tranvix0910/vixist/issues/22) Expose core through Tauri commands and events
 - [ ] [#23](https://github.com/tranvix0910/vixist/issues/23) Build overview dashboard
 - [ ] [#24](https://github.com/tranvix0910/vixist/issues/24) Build provider and project list views
 - [ ] [#25](https://github.com/tranvix0910/vixist/issues/25) Add disk usage treemap
