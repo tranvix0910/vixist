@@ -218,3 +218,41 @@ jobs:
           # Mark as latest (not pre-release): the updater reads releases/latest/download/latest.json.
           gh release edit "$TAG" --draft=false --prerelease=false --latest
           gh release view "$TAG" --json assets --jq '.assets[].name'
+
+  homebrew:
+    needs: [create-release, publish]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.create-release.outputs.tag }}
+
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/assets"
+          gh release download "$TAG" -D "$RUNNER_TEMP/assets" -p 'vx-*-apple-darwin.tar.gz' -p '*_universal.dmg'
+
+      - name: Check out tap
+        uses: actions/checkout@v5
+        with:
+          repository: tranvix0910/homebrew-tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          path: tap
+
+      - name: Update formula and cask
+        env:
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: |
+          scripts/homebrew.sh "$TAG" "$RUNNER_TEMP/assets" tap
+          brew style tap/Formula/vx.rb tap/Casks/vixist.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula Casks
+          git diff --cached --quiet && { echo "tap already up to date"; exit 0; }
+          git commit -m "vixist $TAG"
+          git push

@@ -14,6 +14,9 @@ Releases are automated with [release-please](https://github.com/googleapis/relea
      - signed updater bundles and `latest.json`
    - builds the `vx` CLI for `aarch64-apple-darwin`, `x86_64-apple-darwin` and `x86_64-pc-windows-msvc`;
    - publishes the release and marks it as latest. Installed apps then update themselves.
+   - updates the Homebrew tap [`tranvix0910/homebrew-tap`](https://github.com/tranvix0910/homebrew-tap). [`scripts/homebrew.sh`](../scripts/homebrew.sh) writes `Formula/vx.rb` and `Casks/vixist.rb` with the new version and sha256, `brew style` checks both files, and the job pushes them using the `HOMEBREW_TAP_DEPLOY_KEY` secret, a write deploy key that only works on the tap repo.
+
+macOS builds are ad-hoc signed (`bundle.macOS.signingIdentity: "-"`). On Apple Silicon this replaces the "app is damaged" error with the normal "Open Anyway" prompt. Once the Apple secrets below are set, the Developer ID identity is used instead.
 
 Commits of type `docs`, `chore`, `ci`, `test`, `build` and `refactor` do not trigger a release on their own.
 

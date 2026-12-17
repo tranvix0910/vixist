@@ -31,14 +31,36 @@ _Coming soon._
 
 ## Install
 
-Download the latest build from [GitHub Releases](https://github.com/tranvix0910/vixist/releases/latest):
+### macOS
 
-| OS | App | CLI |
-|---|---|---|
-| macOS (Apple Silicon and Intel) | `Vixist_<version>_universal.dmg` | `vx-<tag>-aarch64-apple-darwin.tar.gz` or `vx-<tag>-x86_64-apple-darwin.tar.gz` |
-| Windows (x64) | `Vixist_<version>_x64_en-US.msi` or `Vixist_<version>_x64-setup.exe` | `vx-<tag>-x86_64-pc-windows-msvc.zip` |
+With [Homebrew](https://brew.sh):
 
-The app updates itself when a new release is published. To build from source, see [CONTRIBUTING.md](CONTRIBUTING.md).
+```bash
+brew install --cask tranvix0910/tap/vixist   # desktop app
+brew install tranvix0910/tap/vx              # vx command line tool
+```
+
+Or download `Vixist_<version>_universal.dmg` (Apple Silicon and Intel) from [GitHub Releases](https://github.com/tranvix0910/vixist/releases/latest) and drag Vixist to Applications.
+
+**First launch:** Vixist is not notarized by Apple yet, so macOS blocks it the first time you open it.
+
+1. Open Vixist and click **Done** on the warning.
+2. Open **System Settings > Privacy & Security**, scroll down and click **Open Anyway** next to "Vixist was blocked".
+3. Confirm with your password or Touch ID. macOS remembers this, so later launches and updates open normally.
+
+The `vx` command installed with Homebrew is not affected.
+
+### Windows
+
+Download `Vixist_<version>_x64-setup.exe` or `Vixist_<version>_x64_en-US.msi` from [GitHub Releases](https://github.com/tranvix0910/vixist/releases/latest) and run it.
+
+**First launch:** the installer is not code-signed yet, so Microsoft Defender SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
+
+The `vx` CLI for Windows is `vx-<tag>-x86_64-pc-windows-msvc.zip` on the same page. Unzip it and put `vx.exe` on your `PATH`.
+
+### Updates
+
+The app checks for updates at startup and installs them itself. Homebrew users can also run `brew upgrade`. To build from source, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## CLI
 
