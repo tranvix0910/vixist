@@ -19,7 +19,7 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 - [x] [#8](https://github.com/tranvix0910/vixist/issues/8) Add Terraform project detection
 - [x] [#9](https://github.com/tranvix0910/vixist/issues/9) Add Rust project detection
 - [x] [#10](https://github.com/tranvix0910/vixist/issues/10) Add Python project detection
-- [ ] [#11](https://github.com/tranvix0910/vixist/issues/11) Add `vx scan` command
+- [x] [#11](https://github.com/tranvix0910/vixist/issues/11) Add `vx scan` command
 
 ## M2: Global providers + cache
 
@@ -30,13 +30,13 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 - [x] [#16](https://github.com/tranvix0910/vixist/issues/16) Add pip and uv cache provider
 - [ ] [#17](https://github.com/tranvix0910/vixist/issues/17) Add SQLite scan cache with incremental rescan
 - [x] [#18](https://github.com/tranvix0910/vixist/issues/18) Implement safe clean engine
-- [ ] [#19](https://github.com/tranvix0910/vixist/issues/19) Add `vx list` and `vx clean` commands
+- [x] [#19](https://github.com/tranvix0910/vixist/issues/19) Add `vx list` and `vx clean` commands
 - [ ] [#20](https://github.com/tranvix0910/vixist/issues/20) Detect stale projects
 
 ## M3: Desktop app
 
 - [x] [#21](https://github.com/tranvix0910/vixist/issues/21) Scaffold Tauri 2 app with Svelte + TypeScript
-- [ ] [#22](https://github.com/tranvix0910/vixist/issues/22) Expose core through Tauri commands and events
+- [x] [#22](https://github.com/tranvix0910/vixist/issues/22) Expose core through Tauri commands and events
 - [ ] [#23](https://github.com/tranvix0910/vixist/issues/23) Build overview dashboard
 - [ ] [#24](https://github.com/tranvix0910/vixist/issues/24) Build provider and project list views
 - [ ] [#25](https://github.com/tranvix0910/vixist/issues/25) Add disk usage treemap
