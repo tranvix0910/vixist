@@ -1,0 +1,107 @@
+:root {
+  color-scheme: light dark;
+  --accent: #e2572b;
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --bg: light-dark(#ffffff, #1e1e1e);
+  --bg-side: light-dark(#f5f5f4, #252524);
+  --bg-hover: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 6%));
+  --bg-active: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 10%));
+  --fg: light-dark(#1c1c1c, #ececec);
+  --fg-muted: light-dark(#6b6b6b, #9a9a9a);
+  --border: light-dark(#e3e3e1, #353533);
+  --danger: light-dark(#c62828, #ef6b6b);
+  --radius: 6px;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--fg);
+  background: var(--bg);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+}
+* {
+  box-sizing: border-box;
+}
+h1 {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0;
+}
+h2 {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-muted);
+  margin: 0 0 8px;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, #000);
+}
+button.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+input[type="text"],
+input[type="search"],
+input[type="number"],
+select {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.muted {
+  color: var(--fg-muted);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.error {
+  color: var(--danger);
+}
