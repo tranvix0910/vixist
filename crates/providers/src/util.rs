@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use vixist_core::{ArtifactKind, DirEntryInfo, Error, ProjectHit, Result};
+use vixist_core::{ArtifactKind, CleanCommand, DirEntryInfo, Error, ProjectHit, Result};
 
 /// First set, non-empty env var in `vars` as a path, else `fallback`.
 /// Use it so env overrides (`NPM_CONFIG_CACHE`, `CARGO_HOME`, ...) always win.
@@ -87,6 +87,20 @@ pub fn node_project_hits(
         });
     }
     (!hits.is_empty()).then_some(hits)
+}
+
+/// A Node tool command. On Windows npm, pnpm and yarn are `.cmd` shims, which
+/// `Command::new` does not resolve without the extension.
+pub fn node_cmd(program: &str, args: &[&str]) -> CleanCommand {
+    let program = if cfg!(windows) && program != "bun" {
+        format!("{program}.cmd")
+    } else {
+        program.to_string()
+    };
+    CleanCommand {
+        program,
+        args: args.iter().map(|a| a.to_string()).collect(),
+    }
 }
 
 #[cfg(test)]
