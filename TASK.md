@@ -64,8 +64,8 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 ## M6: Package management
 
 - [x] [#40](https://github.com/tranvix0910/vixist/issues/40) PackageManager trait and operation model
-- [ ] [#41](https://github.com/tranvix0910/vixist/issues/41) Operation job runner with streaming output and history
-- [ ] [#42](https://github.com/tranvix0910/vixist/issues/42) Package name validation and protected packages
+- [x] [#41](https://github.com/tranvix0910/vixist/issues/41) Operation job runner with streaming output and history
+- [x] [#42](https://github.com/tranvix0910/vixist/issues/42) Package name validation and protected packages
 - [ ] [#43](https://github.com/tranvix0910/vixist/issues/43) npm global package management
 - [ ] [#44](https://github.com/tranvix0910/vixist/issues/44) Homebrew package management
 - [ ] [#45](https://github.com/tranvix0910/vixist/issues/45) Chocolatey package management with UAC elevation
@@ -75,4 +75,4 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 - [ ] [#49](https://github.com/tranvix0910/vixist/issues/49) Packages view: installed, updates and discover
 - [ ] [#50](https://github.com/tranvix0910/vixist/issues/50) Activity panel with live log and history
 - [ ] [#51](https://github.com/tranvix0910/vixist/issues/51) `vx install`, `vx uninstall`, `vx outdated`, `vx upgrade` commands
-- [ ] [#52](https://github.com/tranvix0910/vixist/issues/52) Leftover app data cleanup after uninstall
+- [x] [#52](https://github.com/tranvix0910/vixist/issues/52) Leftover app data cleanup after uninstall
