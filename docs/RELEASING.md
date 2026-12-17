@@ -41,17 +41,7 @@ Add secrets under **Settings > Secrets and variables > Actions > New repository 
 | `TAURI_SIGNING_PRIVATE_KEY` | Contents of the private key file |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Its password (leave unset if the key has none) |
 
-Create the key pair once and keep the private key safe. Losing it means installed apps can no longer update.
-
-```bash
-cd crates/app
-npx tauri signer generate -w ~/.tauri/vixist.key
-```
-
-Then:
-
-1. Put the contents of `~/.tauri/vixist.key` in `TAURI_SIGNING_PRIVATE_KEY`, and its password in `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-2. Replace `REPLACE_WITH_TAURI_UPDATER_PUBLIC_KEY` in `crates/app/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`) with the contents of `~/.tauri/vixist.key.pub`, and commit.
+To rotate the key, run `npx tauri signer generate -w ~/.tauri/vixist.key` in `crates/app`, update both secrets and put the new `~/.tauri/vixist.key.pub` in `plugins.updater.pubkey`. Apps built with the old key cannot verify updates signed with the new one, so they must be reinstalled once.
 
 When `TAURI_SIGNING_PRIVATE_KEY` is set, the workflow turns on `bundle.createUpdaterArtifacts` and tauri-action uploads signed update bundles plus `latest.json`. Without it, the release has installers but no `latest.json`, so the updater finds nothing.
 
@@ -59,7 +49,6 @@ When `TAURI_SIGNING_PRIVATE_KEY` is set, the workflow turns on `bundle.createUpd
 
 - Release builds check `https://github.com/tranvix0910/vixist/releases/latest/download/latest.json` at startup. If a newer version is there, they download it, verify its signature against `pubkey`, install it and restart. On Windows the installer runs in passive mode (progress bar, no prompts).
 - Debug builds (`npm run tauri dev`) never check.
-- With the placeholder `pubkey`, release builds skip the update check entirely. Local builds work normally.
 
 To test an update end to end: install release N, publish release N+1 with the updater key set, then start the installed app N. It should restart as N+1.
 
