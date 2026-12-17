@@ -92,7 +92,8 @@ fn same_path(a: &Path, b: &Path) -> bool {
 /// Never follows symlinks or junctions. Send errors (receiver dropped) are ignored.
 ///
 /// Ignore entries without a path separator match directory names anywhere; others
-/// match absolute paths. Roots themselves are always scanned.
+/// match absolute paths. Every provider's [`Provider::global_locations`] and the OS
+/// cache and app data dirs are skipped too. Roots themselves are always scanned.
 pub fn scan(
     roots: &[PathBuf],
     providers: &[Box<dyn Provider>],
@@ -101,6 +102,10 @@ pub fn scan(
 ) -> ScanSummary {
     let start = Instant::now();
     let mut ignore_paths = default_ignore_paths();
+    // Caches hold unpacked packages and venvs that look like projects; they are
+    // reported once, by list_global.
+    ignore_paths.extend(providers.iter().flat_map(|p| p.global_locations()));
+    ignore_paths.extend([dirs::cache_dir(), dirs::data_dir()].into_iter().flatten());
     let mut ignore_names: HashSet<String> =
         DEFAULT_IGNORE_NAMES.iter().map(|s| s.to_string()).collect();
     for i in &opts.ignore {
@@ -351,6 +356,46 @@ mod tests {
         let (found, _) = run(std::slice::from_ref(&root), ignore);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].path, root.join("keep/node_modules"));
+    }
+
+    /// Node plus a cache location, like uv's cache holding unpacked venvs.
+    struct WithCache(PathBuf);
+    impl Provider for WithCache {
+        fn id(&self) -> &'static str {
+            "cache"
+        }
+        fn display_name(&self) -> &'static str {
+            "Cache"
+        }
+        fn global_locations(&self) -> Vec<PathBuf> {
+            vec![self.0.clone()]
+        }
+    }
+
+    #[test]
+    fn global_locations_are_not_scanned() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        project(&root.join("app"));
+        project(&root.join(".cache/uv/archive-v0/abc"));
+        let providers: Vec<Box<dyn Provider>> =
+            vec![Box::new(Node), Box::new(WithCache(root.join(".cache/uv")))];
+        let (tx, rx) = mpsc::channel();
+        scan(
+            std::slice::from_ref(&root),
+            &providers,
+            &ScanOpts::default(),
+            &tx,
+        );
+        drop(tx);
+        let found: Vec<_> = rx
+            .iter()
+            .filter_map(|e| match e {
+                ScanEvent::Found(a) => Some(a.path),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(found, [root.join("app/node_modules")]);
     }
 
     #[test]

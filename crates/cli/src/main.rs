@@ -104,7 +104,7 @@ fn main() -> anyhow::Result<()> {
             };
             let (mut found, summary) = run_scan(&roots, &providers, &opts);
             stale::mark_stale(&mut found, stale_days.unwrap_or(settings.stale_days));
-            save_cache(&found);
+            save_cache(&roots, &found);
             found.retain(|a| a.size >= min_size.unwrap_or(0));
             print_artifacts(&mut found, json)?;
             eprintln!(
@@ -141,8 +141,7 @@ fn main() -> anyhow::Result<()> {
             yes,
         } => {
             let picked = pick_providers(&providers)?;
-            let cached = load_cache()?;
-            let mut known = cached.clone();
+            let mut known = load_cache()?;
             known.extend(list_global(&picked));
             let paths = paths
                 .iter()
@@ -186,11 +185,7 @@ fn main() -> anyhow::Result<()> {
                 report.cleaned.len(),
                 human_size(report.freed_bytes)
             );
-            let left: Vec<_> = cached
-                .into_iter()
-                .filter(|a| !report.cleaned.contains(&a.path))
-                .collect();
-            save_cache(&left);
+            forget_cleaned(&report.cleaned);
             if !report.failed.is_empty() {
                 bail!("{} items could not be cleaned", report.failed.len());
             }
@@ -218,13 +213,27 @@ fn load_cache() -> anyhow::Result<Vec<Artifact>> {
     Ok(cache.load()?)
 }
 
-/// Replace the cached scan results. A failure only warns: the scan output is already printed.
-fn save_cache(arts: &[Artifact]) {
+/// Replace the cached results under `roots`. A failure only warns: the scan output is already printed.
+fn save_cache(roots: &[PathBuf], arts: &[Artifact]) {
     let res = ScanCache::default_path()
         .ok_or_else(|| anyhow::anyhow!("no data directory"))
-        .and_then(|p| Ok(ScanCache::open(&p)?.store(arts)?));
+        .and_then(|p| Ok(ScanCache::open(&p)?.store(roots, arts)?));
     if let Err(e) = res {
         eprintln!("warning: could not save scan cache: {e:#}");
+    }
+}
+
+/// Drop cleaned paths from the scan cache.
+fn forget_cleaned(paths: &[PathBuf]) {
+    let res = ScanCache::default_path()
+        .ok_or_else(|| anyhow::anyhow!("no data directory"))
+        .and_then(|p| {
+            let mut c = ScanCache::open(&p)?;
+            paths.iter().try_for_each(|p| c.invalidate(p))?;
+            Ok(())
+        });
+    if let Err(e) = res {
+        eprintln!("warning: could not update scan cache: {e:#}");
     }
 }
 

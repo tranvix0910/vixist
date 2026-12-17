@@ -24,7 +24,8 @@ impl Provider for Npm {
         prefix()
             .map(|p| global_root(&p))
             .into_iter()
-            .chain(cache_dir())
+            // The cache root, not just _cacache: `_npx` holds node_modules trees too.
+            .chain(cache_dir().and_then(|c| c.parent().map(Path::to_path_buf)))
             .collect()
     }
 

@@ -79,11 +79,14 @@ impl ScanCache {
         rows.map(|json| Ok(serde_json::from_str(&json?)?)).collect()
     }
 
-    /// Replace the cached artifacts with `artifacts`. Directory mtimes are cleared too,
-    /// so the next scan revisits everything.
-    pub fn store(&mut self, artifacts: &[Artifact]) -> Result<()> {
+    /// Replace what is cached under `roots` with `artifacts` (the results of scanning
+    /// `roots`). Results cached for other roots are kept. Directory mtimes under
+    /// `roots` are cleared too, so the next scan revisits them.
+    pub fn store(&mut self, roots: &[PathBuf], artifacts: &[Artifact]) -> Result<()> {
         let tx = self.conn.transaction()?;
-        tx.execute_batch("DELETE FROM artifacts; DELETE FROM dirs;")?;
+        for root in roots {
+            forget(&tx, root)?;
+        }
         {
             let mut insert = tx.prepare_cached(
                 "INSERT OR REPLACE INTO artifacts (path, dir, json) VALUES (?1, ?2, ?3)",
@@ -145,19 +148,24 @@ impl ScanCache {
 
     /// Forget `path` and everything below it (dirs and artifacts), e.g. after a clean.
     pub fn invalidate(&mut self, path: &Path) -> Result<()> {
-        let exact = key(path);
-        let prefix = key(&path.join(""));
-        // substr instead of LIKE: paths may contain `%` or `_`.
         let tx = self.conn.transaction()?;
-        for sql in [
-            "DELETE FROM dirs WHERE path = ?1 OR substr(path, 1, length(?2)) = ?2",
-            "DELETE FROM artifacts WHERE path = ?1 OR substr(path, 1, length(?2)) = ?2
-                 OR dir = ?1 OR substr(dir, 1, length(?2)) = ?2",
-        ] {
-            tx.execute(sql, params![exact, prefix])?;
-        }
+        forget(&tx, path)?;
         Ok(tx.commit()?)
     }
+}
+
+fn forget(tx: &rusqlite::Transaction<'_>, path: &Path) -> Result<()> {
+    let exact = key(path);
+    let prefix = key(&path.join(""));
+    // substr instead of LIKE: paths may contain `%` or `_`.
+    for sql in [
+        "DELETE FROM dirs WHERE path = ?1 OR substr(path, 1, length(?2)) = ?2",
+        "DELETE FROM artifacts WHERE path = ?1 OR substr(path, 1, length(?2)) = ?2
+             OR dir = ?1 OR substr(dir, 1, length(?2)) = ?2",
+    ] {
+        tx.execute(sql, params![exact, prefix])?;
+    }
+    Ok(())
 }
 
 // shortcut: non-UTF-8 paths are stored lossily, they could collide; store bytes if that ever matters.
@@ -199,7 +207,7 @@ mod tests {
             art("/p/a/node_modules", "/p/a"),
             art("/p/b/node_modules", "/p/b"),
         ];
-        ScanCache::open(&db).unwrap().store(&items).unwrap();
+        ScanCache::open(&db).unwrap().store(&[], &items).unwrap();
         let cache = ScanCache::open(&db).unwrap();
         assert_eq!(cache.load().unwrap(), items);
         assert_eq!(cache.artifacts_in(Path::new("/p/a")).unwrap(), items[..1]);
@@ -250,12 +258,36 @@ mod tests {
     }
 
     #[test]
+    fn store_replaces_only_scanned_roots() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cache = ScanCache::open(&dir.path().join("c.sqlite")).unwrap();
+        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+        let nm = |d: &Path, n: &str| {
+            let p = d.join(n);
+            art(
+                &p.join("node_modules").to_string_lossy(),
+                &p.to_string_lossy(),
+            )
+        };
+        cache
+            .store(&[a.clone(), b.clone()], &[nm(&a, "x"), nm(&b, "y")])
+            .unwrap();
+        // Rescanning `a` drops a's old results and keeps b's.
+        cache
+            .store(std::slice::from_ref(&a), &[nm(&a, "z")])
+            .unwrap();
+        let mut got = cache.load().unwrap();
+        got.sort_by(|x, y| x.path.cmp(&y.path));
+        assert_eq!(got, vec![nm(&a, "z"), nm(&b, "y")]);
+    }
+
+    #[test]
     fn schema_mismatch_rebuilds() {
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("c.sqlite");
         ScanCache::open(&db)
             .unwrap()
-            .store(&[art("/x", "/")])
+            .store(&[], &[art("/x", "/")])
             .unwrap();
         Connection::open(&db)
             .unwrap()
