@@ -4,6 +4,9 @@
 //! holds each artifact (as JSON) with the directory that produced it. On rescan the
 //! walker calls [`ScanCache::is_fresh`]; when it returns true it takes
 //! [`ScanCache::artifacts_in`] instead of running detection again.
+//!
+//! A third table, `operations`, holds the package operation history of [`crate::job`].
+//! It is user data, so a schema rebuild keeps it.
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -13,7 +16,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::{Artifact, Error, Result, Scope};
 
 /// Bump when the tables change. An older or newer database is dropped and rebuilt.
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 /// Persistent store of the last scan results.
 pub struct ScanCache {
@@ -60,6 +63,15 @@ impl ScanCache {
                  INSERT INTO schema_version (version) VALUES ({SCHEMA_VERSION});"
             ))?;
         }
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS operations (
+                 id TEXT PRIMARY KEY,
+                 manager TEXT NOT NULL,
+                 started_at INTEGER NOT NULL,
+                 json TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS operations_started ON operations (started_at);",
+        )?;
         Ok(Self {
             path: path.to_path_buf(),
             conn,
@@ -67,7 +79,6 @@ impl ScanCache {
     }
 
     /// Connection for other core modules (the operation history in [`crate::job`]).
-    #[allow(dead_code)]
     pub(crate) fn conn(&self) -> &Connection {
         &self.conn
     }
