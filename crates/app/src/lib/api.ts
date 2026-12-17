@@ -1,8 +1,20 @@
 // Typed contract between the frontend and the Tauri commands in src-tauri.
 // Types mirror the serde JSON of vixist-core; keep both sides in sync.
 
-import { invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { listen as tauriListen, type UnlistenFn } from "@tauri-apps/api/event";
+
+/** True inside the Tauri webview. Outside it (plain `npm run dev`) a dev-only mock answers commands. */
+export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+const mock = import.meta.env.DEV && !isTauri ? import("./mock") : null;
+
+async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  return mock ? ((await mock).invoke(cmd, args) as Promise<T>) : tauriInvoke<T>(cmd, args);
+}
+
+async function listen<T>(event: string, cb: (e: { payload: T }) => void): Promise<UnlistenFn> {
+  return mock ? (await mock).listen(event, cb as (e: { payload: unknown }) => void) : tauriListen<T>(event, cb);
+}
 
 export type Scope = { type: "global" } | { type: "cache" } | { type: "project"; path: string };
 

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 520" width="496" height="520">
+  <title>Vixist mark</title>
+  <rect x="0" y="0" width="112" height="112" rx="24" fill="#E2572B"/>
+  <rect x="64" y="136" width="112" height="112" rx="24" fill="#F4A07C"/>
+  <rect x="128" y="272" width="112" height="112" rx="24" fill="#E2572B"/>
+  <rect x="384" y="0" width="112" height="112" rx="24" fill="#F4A07C"/>
+  <rect x="320" y="136" width="112" height="112" rx="24" fill="#E2572B"/>
+  <rect x="256" y="272" width="112" height="112" rx="24" fill="#F4A07C"/>
+  <rect x="192" y="408" width="112" height="112" rx="24" fill="#E2572B"/>
+</svg>
