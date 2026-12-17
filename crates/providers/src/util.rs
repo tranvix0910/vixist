@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use vixist_core::{ArtifactKind, CleanCommand, DirEntryInfo, Error, ProjectHit, Result};
+use vixist_core::{Artifact, ArtifactKind, CleanCommand, DirEntryInfo, Error, ProjectHit, Result};
 
 /// First set, non-empty env var in `vars` as a path, else `fallback`.
 /// Use it so env overrides (`NPM_CONFIG_CACHE`, `CARGO_HOME`, ...) always win.
@@ -101,6 +101,24 @@ pub fn node_cmd(program: &str, args: &[&str]) -> CleanCommand {
         program,
         args: args.iter().map(|a| a.to_string()).collect(),
     }
+}
+
+/// A sized `Scope::Cache` artifact for `path`, or `None` when it is not a real directory.
+pub fn cache_artifact(provider: &str, name: &str, path: PathBuf) -> Option<Artifact> {
+    if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir()) {
+        return None;
+    }
+    Some(Artifact {
+        provider: provider.into(),
+        name: name.into(),
+        version: None,
+        size: vixist_core::size::dir_size(&path).bytes,
+        path,
+        scope: vixist_core::Scope::Cache,
+        kind: ArtifactKind::Cache,
+        last_used: None,
+        stale: false,
+    })
 }
 
 #[cfg(test)]
