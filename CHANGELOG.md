@@ -1,0 +1,62 @@
+# Changelog
+
+## 0.1.0 (2026-12-17)
+
+
+### Features
+
+* **app:** add settings screen ([c38d44e](https://github.com/tranvix0910/vixist/commit/c38d44ed5c36ad795de65863950072c32a8207bc)), closes [#27](https://github.com/tranvix0910/vixist/issues/27)
+* **app:** add sortable, filterable project and global lists ([db577ee](https://github.com/tranvix0910/vixist/commit/db577eec10f19aebfeb50ca6dfe18ec1a53a298e)), closes [#24](https://github.com/tranvix0910/vixist/issues/24)
+* **app:** add squarified disk usage treemap ([cb1fc65](https://github.com/tranvix0910/vixist/commit/cb1fc65fdaf807bf4ded772efb1dcf2923ba0d03)), closes [#25](https://github.com/tranvix0910/vixist/issues/25)
+* **app:** build clean flow with preview, confirm and result summary ([5060a9f](https://github.com/tranvix0910/vixist/commit/5060a9fd24a8cd06f8b58d8e2f48626b9c1eeec7)), closes [#26](https://github.com/tranvix0910/vixist/issues/26)
+* **app:** build overview dashboard with live scan progress ([810313c](https://github.com/tranvix0910/vixist/commit/810313c2553a750e8317122187f5e7ead762ed7a)), closes [#23](https://github.com/tranvix0910/vixist/issues/23)
+* **app:** expose core through Tauri commands and events ([c375b88](https://github.com/tranvix0910/vixist/commit/c375b884a4f73af4f1ae942cb4d31195e0bb37be)), closes [#22](https://github.com/tranvix0910/vixist/issues/22)
+* **app:** liquid glass design tokens and components ([688c706](https://github.com/tranvix0910/vixist/commit/688c7066d6f64cbc4801f3993d00eaa652a23f19))
+* **app:** macOS window chrome with native sidebar vibrancy ([0dbeb2d](https://github.com/tranvix0910/vixist/commit/0dbeb2d19051cb39ea4e659915a9ac628537e823))
+* **app:** redesign views ([2a4ce65](https://github.com/tranvix0910/vixist/commit/2a4ce654f051292e63f2a466c9918fe59aed40a5))
+* **app:** scaffold Tauri 2 app with Svelte and TypeScript ([c1cf8ed](https://github.com/tranvix0910/vixist/commit/c1cf8eda284b87f73a140ec28adb1af9f6f0c8ac)), closes [#21](https://github.com/tranvix0910/vixist/issues/21)
+* **app:** show macOS Full Disk Access banner ([9c2ec44](https://github.com/tranvix0910/vixist/commit/9c2ec44ef3664a58ea61586053ff0c9f8c7afbc5)), closes [#34](https://github.com/tranvix0910/vixist/issues/34)
+* **brand:** add stacked V logo and app icon ([9432eb4](https://github.com/tranvix0910/vixist/commit/9432eb44a5b74535733238f04a0d36c6a4dfbb6c)), closes [#31](https://github.com/tranvix0910/vixist/issues/31)
+* **cli:** add vx list and vx clean commands ([203d422](https://github.com/tranvix0910/vixist/commit/203d422c9cea4bf42f2bcceabd3177b9053a09df)), closes [#19](https://github.com/tranvix0910/vixist/issues/19)
+* **cli:** add vx scan command ([2622528](https://github.com/tranvix0910/vixist/commit/2622528973eceae4e303c402bb8601c1836ed030)), closes [#11](https://github.com/tranvix0910/vixist/issues/11)
+* **cli:** add vx skeleton with scan, list and clean subcommands ([adb56d4](https://github.com/tranvix0910/vixist/commit/adb56d4b6d9968dfac41751864dff37536618edb)), closes [#11](https://github.com/tranvix0910/vixist/issues/11)
+* **core:** add domain model, Provider trait and module contracts ([3dbd60a](https://github.com/tranvix0910/vixist/commit/3dbd60adf06ff779246e5b587f11f0aa6c42f8cb)), closes [#4](https://github.com/tranvix0910/vixist/issues/4)
+* **core:** add PackageManager trait and operation model ([71af518](https://github.com/tranvix0910/vixist/commit/71af5187be59419efaf2a566f95684bf9e6d1420)), closes [#40](https://github.com/tranvix0910/vixist/issues/40)
+* **core:** add SQLite scan cache with per-dir mtime freshness ([c0074af](https://github.com/tranvix0910/vixist/commit/c0074af218f3876c59b323ef176bed04c610a321)), closes [#17](https://github.com/tranvix0910/vixist/issues/17)
+* **core:** compute on-disk size with hardlink dedup ([6336d9c](https://github.com/tranvix0910/vixist/commit/6336d9c98fc97cefd1e1e374de3ba3c6b191f3ad)), closes [#6](https://github.com/tranvix0910/vixist/issues/6)
+* **core:** detect stale projects from root mtimes and git reflog ([19e0a01](https://github.com/tranvix0910/vixist/commit/19e0a0115da49eef5de7dcda1ba7ba2526bad6e9)), closes [#20](https://github.com/tranvix0910/vixist/issues/20)
+* **core:** implement parallel directory walker ([18bf387](https://github.com/tranvix0910/vixist/commit/18bf3870458e8360edc1a2382b5229e1616c4065)), closes [#5](https://github.com/tranvix0910/vixist/issues/5)
+* **core:** implement safe clean engine ([57a5d3c](https://github.com/tranvix0910/vixist/commit/57a5d3c94e8f49e326f445e0c19f4a67beb5e48d)), closes [#18](https://github.com/tranvix0910/vixist/issues/18)
+* **providers:** add Cargo and rustup provider ([92e1f36](https://github.com/tranvix0910/vixist/commit/92e1f36b8ba5832742d766467d5bface808fe07e)), closes [#15](https://github.com/tranvix0910/vixist/issues/15)
+* **providers:** add Docker provider (Closes [#28](https://github.com/tranvix0910/vixist/issues/28)) ([3b4296f](https://github.com/tranvix0910/vixist/commit/3b4296f1c8a57d081d24aec218ba3a6b3e0c5ecf))
+* **providers:** add Go module and build cache provider (Closes [#29](https://github.com/tranvix0910/vixist/issues/29)) ([3c50e03](https://github.com/tranvix0910/vixist/commit/3c50e03e7d1f8e792efab060fff9645bea768920))
+* **providers:** add Homebrew provider (Closes [#35](https://github.com/tranvix0910/vixist/issues/35)) ([c8dd4c9](https://github.com/tranvix0910/vixist/commit/c8dd4c94f8a5877c6c9ae4f48ca3c0a9cb24086a))
+* **providers:** add Java provider for Maven and Gradle (Closes [#30](https://github.com/tranvix0910/vixist/issues/30)) ([150e006](https://github.com/tranvix0910/vixist/commit/150e006e88d674a6b4516bd58adf94bc6226f277))
+* **providers:** add pip and uv cache provider ([7962753](https://github.com/tranvix0910/vixist/commit/79627536717e8c47351759663633c670a87097a6)), closes [#16](https://github.com/tranvix0910/vixist/issues/16)
+* **providers:** add provider stubs and registry ([81ff137](https://github.com/tranvix0910/vixist/commit/81ff137bc4a68f1c45164c8620ad088ef3643f6f)), closes [#4](https://github.com/tranvix0910/vixist/issues/4)
+* **providers:** add Python project detection ([4a2b97a](https://github.com/tranvix0910/vixist/commit/4a2b97aa6ff5c1f65305e77852d24efd2bb7a2c1)), closes [#10](https://github.com/tranvix0910/vixist/issues/10)
+* **providers:** add Rust project detection ([a157a15](https://github.com/tranvix0910/vixist/commit/a157a15844a6f07a39364c5a3cb9167d70edc9c7)), closes [#9](https://github.com/tranvix0910/vixist/issues/9)
+* **providers:** add Terraform plugin cache provider ([37a1630](https://github.com/tranvix0910/vixist/commit/37a163057dd58b4a74beca55e0653575a37ae069)), closes [#14](https://github.com/tranvix0910/vixist/issues/14)
+* **providers:** add Terraform project detection ([50e35ca](https://github.com/tranvix0910/vixist/commit/50e35cafdfd1b318a26822f3103c609fda04360f)), closes [#8](https://github.com/tranvix0910/vixist/issues/8)
+* **providers:** add winget, scoop and Chocolatey providers (Closes [#36](https://github.com/tranvix0910/vixist/issues/36)) ([950b8f1](https://github.com/tranvix0910/vixist/commit/950b8f18c04abe115fff41ed8262d9a615be0a05))
+* **providers:** add Xcode and CocoaPods provider (Closes [#37](https://github.com/tranvix0910/vixist/issues/37)) ([30753f7](https://github.com/tranvix0910/vixist/commit/30753f71a8939faa731e47e51efebf964a525bd1))
+* **providers:** detect npm, pnpm, yarn and bun projects ([76aa93f](https://github.com/tranvix0910/vixist/commit/76aa93f9801f905b26deae7ab30aea07bb4ae88c)), closes [#7](https://github.com/tranvix0910/vixist/issues/7)
+* **providers:** list npm global packages and cache ([909d45e](https://github.com/tranvix0910/vixist/commit/909d45ec7276322be06af721f5694235e8f2275c)), closes [#12](https://github.com/tranvix0910/vixist/issues/12)
+* **providers:** report pnpm store, yarn and bun caches ([3de3974](https://github.com/tranvix0910/vixist/commit/3de3974b9906ec541413c631c1a4eac77ef865aa)), closes [#13](https://github.com/tranvix0910/vixist/issues/13)
+* **release:** ad-hoc sign macOS builds and publish to Homebrew tap ([f0b7a8d](https://github.com/tranvix0910/vixist/commit/f0b7a8d766c01a8bca01418450b356a3a8ec54b2))
+
+
+### Bug fixes
+
+* **app:** faster clean preview, independent startup loads, a11y fixes ([e96c366](https://github.com/tranvix0910/vixist/commit/e96c3665de64fd26565931069931b85617708ad9))
+* **core:** never bypass native uninstall and re-check artifacts before clean ([3b40a31](https://github.com/tranvix0910/vixist/commit/3b40a31d21e2d04eec4c9cb2985cbd4421dbea30))
+* **core:** skip provider caches in scans and keep cache results of other roots ([da921da](https://github.com/tranvix0910/vixist/commit/da921dac71549630d1ded4c86482734b6ab05a41))
+* **core:** split default ignore paths per OS ([f162bb8](https://github.com/tranvix0910/vixist/commit/f162bb806c8b8f17921790dc74e35836c36b4c55))
+* integrate app-frontend ([059b20c](https://github.com/tranvix0910/vixist/commit/059b20c15fe7f1c9cad2517c35041667625c5a7b))
+* integrate cli-tauri ([9e644ee](https://github.com/tranvix0910/vixist/commit/9e644ee7cade3679e9b3b30a4e68825dde6d2671))
+* **providers:** one Docker artifact per image, stricter Maven output, Yarn berry paths ([e214dd3](https://github.com/tranvix0910/vixist/commit/e214dd3b836cda379990cca99059d98071740d14))
+
+
+### Chores
+
+* release the first version as 0.1.0 ([06901a4](https://github.com/tranvix0910/vixist/commit/06901a4553252eb963def1012d03bbff8b3e4ebd))
