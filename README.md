@@ -2,8 +2,8 @@
 
 > See what exists on your disk.
 
-Vixist là app desktop cho macOS và Windows giúp xem và dọn các package đã cài: package global, cache của package manager và artifact trong project (`node_modules`, `.terraform`, `target/`...), kèm dung lượng mỗi thứ chiếm trên đĩa.
+Vixist is a desktop app for macOS and Windows that shows the packages installed on your machine and how much disk space they take: global packages, package manager caches, and project artifacts (`node_modules`, `.terraform`, `target/`, ...). It lets you clean them up safely.
 
-Viết bằng Rust và Tauri 2.
+Built with Rust and Tauri 2.
 
-**Trạng thái:** đang lập kế hoạch, chưa có code. Xem [docs/PLAN.md](docs/PLAN.md) và [TASK.md](TASK.md).
+**Status:** planning. No code yet. See [docs/PLAN.md](docs/PLAN.md) and [TASK.md](TASK.md).
