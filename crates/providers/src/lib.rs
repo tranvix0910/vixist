@@ -65,6 +65,10 @@ pub fn managers() -> Vec<Box<dyn PackageManager>> {
     vec![
         #[cfg(windows)]
         Box::new(pm_windows::Choco),
+        #[cfg(windows)]
+        Box::new(pm_windows::Winget),
+        #[cfg(windows)]
+        Box::new(pm_windows::Scoop),
     ]
 }
 

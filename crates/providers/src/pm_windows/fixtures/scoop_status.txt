@@ -1,0 +1,9 @@
+Scoop is up to date.
+
+Name       Installed Version Latest Version Missing Dependencies Info
+----       ----------------- -------------- -------------------- ----
+git        2.43.0            2.44.0
+nodejs-lts 20.11.0           20.11.1
+vscode     1.86.0            1.87.2                              Held package
+oldtool    1.0                                                   Manifest removed
+

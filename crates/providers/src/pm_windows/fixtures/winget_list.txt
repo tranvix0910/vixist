@@ -1,0 +1,12 @@
+   -    \    |    /                                                                                                                         Name                                   Id                                     Version          Available        Source
+------------------------------------------------------------------------------------------------------------------------
+Git                                    Git.Git                                2.43.0           2.44.0           winget
+Microsoft Visual Studio Code (User)    Microsoft.VisualStudioCode             1.86.0           1.87.2           winget
+PowerToys (Preview)                    Microsoft.PowerToys                    0.78.0                            winget
+Microsoft Edge                         Microsoft.Edge                         122.0.2365.66                     winget
+Windows Terminal                       Microsoft.WindowsTerminal              1.19.10573.0                      winget
+Microsoft .NET Runtime - 8.0.2 (x64)   Microsoft.DotNet.Runtime.8             8.0.2.33519                       winget
+Notepad++ (64-bit x64)                 Notepad++.Notepad++                    8.6.4                             winget
+Microsoft Visual C++ 2015-2022 Redist… Microsoft.VCRedist.2015+.x64           14.38.33135.0                     winget
+Microsoft Teams classic                ARP\Machine\X64\{731F6BAA-A986-45A4-8… 1.6.00.4472
+Microsoft.UI.Xaml.2.8                  MSIX\Microsoft.UI.Xaml.2.8_8.2310.300… 8.2310.30001.0

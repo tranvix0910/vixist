@@ -48,7 +48,7 @@ impl Provider for Scoop {
 }
 
 /// User root (SCOOP, else `~/scoop`) and global root (SCOOP_GLOBAL, else `%ProgramData%\scoop`).
-fn roots() -> Vec<PathBuf> {
+pub(crate) fn roots() -> Vec<PathBuf> {
     let user = env_path(&["SCOOP"], || home_join("scoop"));
     let global = env_path(&["SCOOP_GLOBAL"], || {
         std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("scoop"))

@@ -1,0 +1,8 @@
+   -    \    |    /                                                                                                                         Name                                 Id                            Version  Available  Source
+-----------------------------------------------------------------------------------------------
+Git                                  Git.Git                       2.43.0   2.44.0     winget
+Microsoft Visual Studio Code (User)  Microsoft.VisualStudioCode    1.86.0   1.87.2     winget
+Node.js LTS                          OpenJS.NodeJS.LTS             20.11.0  20.11.1    winget
+3 upgrades available.
+
+1 package(s) have version numbers that cannot be determined. Use --include-unknown to see all results.

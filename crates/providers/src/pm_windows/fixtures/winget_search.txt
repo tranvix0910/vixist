@@ -1,0 +1,8 @@
+   -    \    |    /                                                                                                                         Name                             Id                                    Version  Match           Source
+--------------------------------------------------------------------------------------------------------
+Git                              Git.Git                               2.44.0                   winget
+GitHub Desktop                   GitHub.GitHubDesktop                  3.3.10                   winget
+Git Extensions                   GitExtensionsTeam.GitExtensions       4.2.1                    winget
+TortoiseGit                      TortoiseGit.TortoiseGit               2.15.0.0 Tag: git        winget
+Fork - a fast and friendly git … Fork.Fork                             1.93.0   Tag: git        winget
+GitKraken Desktop                Axosoft.GitKraken                     9.13.0   Tag: git        winget
