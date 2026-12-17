@@ -17,9 +17,14 @@ class Store {
   summary = $state<ScanSummary | null>(null);
   settings = $state<Settings | null>(null);
   error = $state<string | null>(null);
-  loadingGlobal = $state(false);
   /** Selected artifact paths, shared by every view and the clean flow. */
   selected = new SvelteSet<string>();
+  /** Paths shown in the clean sheet, or null when it is closed. */
+  cleaning = $state<string[] | null>(null);
+  /** True until settings and the cached project list have loaded. */
+  loading = $state(true);
+  /** True while list_global runs; it can take many seconds. */
+  loadingGlobal = $state(false);
 
   // Found events can arrive by the thousand; batch them into one array update per frame.
   #buffer: Artifact[] = [];
@@ -40,11 +45,13 @@ class Store {
     ]);
     // Independent loads: the global listing can take many seconds, and a settings
     // failure must not hide the artifact lists.
+    const global = this.#loadGlobal();
     await Promise.all([
       this.#try(async () => (this.settings = await api.getSettings())),
       this.#try(async () => (this.projects = await api.getCached())),
-      this.#loadGlobal(),
     ]);
+    this.loading = false;
+    await global;
   }
 
   async #loadGlobal() {

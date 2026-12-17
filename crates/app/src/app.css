@@ -1,24 +1,70 @@
+/* Design tokens and base controls. Surfaces follow macOS: a vibrant sidebar, calm content,
+   and "Liquid Glass" only on floating controls (toolbar, menus, selection bar, sheet). */
+
 :root {
   color-scheme: light dark;
+
+  /* Brand. --accent is the raw orange (fills, progress); the -fill/-text variants keep WCAG AA. */
   --accent: #e2572b;
-  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
-  /* Accent for text and filled buttons: at least 4.5:1 (WCAG AA) on bg and accent-soft. */
-  --accent-text: light-dark(#a83c18, #f08a64);
-  --accent-fill: #b8431d;
-  --bg: light-dark(#ffffff, #1e1e1e);
-  --bg-side: light-dark(#f5f5f4, #252524);
-  --bg-hover: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 6%));
-  --bg-active: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 10%));
-  --fg: light-dark(#1c1c1c, #ececec);
-  --fg-muted: light-dark(#6b6b6b, #9a9a9a);
-  --border: light-dark(#e3e3e1, #353533);
-  --danger: light-dark(#c62828, #ef6b6b);
-  --radius: 6px;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --accent-fill: #c2461e;
+  --accent-text: light-dark(#b9421b, #ff8a5c);
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --accent-softer: color-mix(in srgb, var(--accent) 8%, transparent);
+  --focus-ring: color-mix(in srgb, var(--accent) 60%, transparent);
+
+  /* Neutrals, close to macOS system greys. */
+  --fg: light-dark(#1d1d1f, #f2f2f7);
+  --fg-secondary: light-dark(#6e6e73, #a1a1a6);
+  --fg-tertiary: light-dark(#8e8e93, #7c7c80);
+  --bg-sidebar: light-dark(#e9e9eb, #2a2a2d);
+  --bg-content: light-dark(#ffffff, #1e1e20);
+  --bg-grouped: light-dark(#f5f5f7, #161618);
+  --bg-card: light-dark(#ffffff, #2a2a2d);
+  --bg-control: light-dark(#ffffff, rgb(255 255 255 / 10%));
+  --bg-field: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 8%));
+  --bg-hover: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 6%));
+  --bg-active: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 11%));
+  --row-alt: light-dark(rgb(0 0 0 / 2.5%), rgb(255 255 255 / 3%));
+  --separator: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 10%));
+  --separator-strong: light-dark(rgb(0 0 0 / 16%), rgb(255 255 255 / 16%));
+  --danger: light-dark(#d70015, #ff6961);
+  --danger-fill: #d70015;
+  --danger-soft: color-mix(in srgb, var(--danger) 12%, transparent);
+  --success: light-dark(#248a3d, #30d158);
+
+  /* Liquid Glass. */
+  --glass-bg: light-dark(rgb(255 255 255 / 62%), rgb(44 44 48 / 58%));
+  --glass-bg-strong: light-dark(rgb(250 250 252 / 82%), rgb(38 38 42 / 82%));
+  --glass-border: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 12%));
+  --glass-highlight: light-dark(rgb(255 255 255 / 85%), rgb(255 255 255 / 14%));
+  --glass-blur: blur(24px) saturate(180%);
+  --shadow-sm: 0 1px 2px light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 30%));
+  --shadow-md: 0 4px 16px light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 35%)), 0 1px 3px light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 30%));
+  --shadow-lg: 0 18px 50px light-dark(rgb(0 0 0 / 18%), rgb(0 0 0 / 55%)), 0 2px 8px light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 35%));
+
+  /* Shape and metrics. */
+  --r-sm: 6px;
+  --r-control: 10px;
+  --r-capsule: 999px;
+  --r-card: 14px;
+  --r-panel: 20px;
+  --toolbar-h: 52px;
+  --sidebar-w: 220px;
+
+  /* Motion. */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-fast: 150ms;
+  --t-med: 220ms;
+
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   font-size: 13px;
-  line-height: 1.4;
+  line-height: 1.38;
   color: var(--fg);
-  background: var(--bg);
+  background: var(--bg-content);
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -26,26 +72,67 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 }
+/* Inside Tauri the window is transparent so the native sidebar material shows through. */
+:root.native {
+  background: transparent;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-bg: light-dark(#f6f6f8, #2c2c2f);
+    --glass-bg-strong: light-dark(#f6f6f8, #2c2c2f);
+    --glass-blur: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 0ms;
+    --t-med: 0ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0ms !important;
+  }
+}
+
 html,
 body,
 #app {
   margin: 0;
   height: 100%;
+  overflow: hidden;
 }
 * {
   box-sizing: border-box;
 }
-h1 {
-  font-size: 18px;
+h1,
+h2,
+h3 {
+  margin: 0;
   font-weight: 600;
+}
+p {
   margin: 0;
 }
-h2 {
+code {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   font-size: 12px;
-  font-weight: 600;
-  color: var(--fg-muted);
-  margin: 0 0 8px;
 }
+input,
+textarea,
+[contenteditable] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+svg.lucide {
+  flex: none;
+}
+
+/* ---------- Controls ---------- */
+
 button,
 input,
 select {
@@ -53,47 +140,158 @@ select {
   color: inherit;
 }
 button {
-  padding: 4px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
-  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--bg-control);
+  box-shadow:
+    0 0 0 0.5px var(--separator-strong),
+    var(--shadow-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background var(--t-fast) var(--ease),
+    box-shadow var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
 }
 button:hover:not(:disabled) {
-  background: var(--bg-hover);
+  background: color-mix(in srgb, var(--bg-control) 100%, var(--fg) 4%);
+}
+button:active:not(:disabled) {
+  transform: scale(0.98);
 }
 button:disabled {
-  opacity: 0.5;
-  cursor: default;
+  opacity: 0.45;
 }
 button.primary {
   background: var(--accent-fill);
-  border-color: var(--accent-fill);
   color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 22%),
+    0 1px 2px rgb(0 0 0 / 18%);
 }
 button.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent-fill) 88%, #000);
+  background: color-mix(in srgb, var(--accent-fill) 90%, #000);
 }
 button.danger {
-  background: var(--danger);
-  border-color: var(--danger);
+  background: var(--danger-fill);
   color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 22%),
+    0 1px 2px rgb(0 0 0 / 18%);
 }
+button.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger-fill) 88%, #000);
+}
+/* Borderless toolbar / inline icon button. */
+button.plain {
+  background: transparent;
+  box-shadow: none;
+  color: var(--fg-secondary);
+}
+button.plain:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+button.icon {
+  width: 28px;
+  padding: 0;
+}
+button.large {
+  height: 36px;
+  padding: 0 20px;
+  font-size: 14px;
+  border-radius: 12px;
+}
+
 input[type="text"],
 input[type="search"],
 input[type="number"],
 select {
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--bg-field);
+  box-shadow: inset 0 0 0 0.5px var(--separator);
+  outline: none;
 }
+input::placeholder {
+  color: var(--fg-tertiary);
+}
+input[type="checkbox"],
+input[type="radio"] {
+  margin: 0;
+  accent-color: var(--accent-fill);
+}
+
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 1px;
 }
+input:focus-visible,
+select:focus-visible {
+  outline-offset: 0;
+}
+
+/* Segmented control: a radiogroup of buttons. */
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--r-control);
+  background: var(--bg-field);
+  box-shadow: inset 0 0 0 0.5px var(--separator);
+}
+.segmented button {
+  height: 24px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--fg-secondary);
+}
+.segmented button[aria-checked="true"] {
+  background: light-dark(#fff, rgb(255 255 255 / 16%));
+  color: var(--fg);
+  box-shadow:
+    0 0 0 0.5px var(--separator-strong),
+    var(--shadow-sm);
+}
+
+/* ---------- Surfaces ---------- */
+
+.glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    0 0 0 0.5px var(--glass-border),
+    var(--shadow-md);
+}
+.card {
+  background: var(--bg-card);
+  border-radius: var(--r-card);
+  box-shadow:
+    0 0 0 0.5px var(--separator),
+    var(--shadow-sm);
+}
+
+/* ---------- Text helpers ---------- */
+
 .muted {
-  color: var(--fg-muted);
+  color: var(--fg-secondary);
+}
+.secondary {
+  font-size: 11px;
+  color: var(--fg-secondary);
 }
 .num {
   font-variant-numeric: tabular-nums;
@@ -107,4 +305,50 @@ select {
 }
 .error {
   color: var(--danger);
+}
+.capsule {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: var(--r-capsule);
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Loading placeholders. */
+.skeleton {
+  border-radius: var(--r-sm);
+  background: linear-gradient(90deg, var(--bg-hover) 0%, var(--bg-active) 50%, var(--bg-hover) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+/* Thin overlay-style scrollbars (Windows / browser; macOS WebKit keeps native overlay bars). */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--separator-strong) transparent;
 }
