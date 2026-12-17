@@ -5,6 +5,7 @@
   import ListView from "./views/ListView.svelte";
   import Treemap from "./views/Treemap.svelte";
   import SettingsView from "./views/Settings.svelte";
+  import FullDiskAccess from "./components/FullDiskAccess.svelte";
   import CleanDialog from "./components/CleanDialog.svelte";
   import { bytes } from "./lib/format";
 
@@ -35,6 +36,7 @@
     {/each}
   </nav>
   <main>
+    <FullDiskAccess />
     {#if store.error}<p class="error" role="alert">{store.error}</p>{/if}
     {#if store.view === "Overview"}
       <Overview />
