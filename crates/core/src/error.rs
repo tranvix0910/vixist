@@ -18,6 +18,10 @@ pub enum Error {
     Trash(String),
     #[error("provider {provider}: {message}")]
     Provider { provider: String, message: String },
+    #[error("invalid package {name:?}: {reason}")]
+    InvalidPackage { name: String, reason: String },
+    #[error("{0}")]
+    Refused(String),
 }
 
 /// Result alias using [`Error`].

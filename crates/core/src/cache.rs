@@ -66,6 +66,12 @@ impl ScanCache {
         })
     }
 
+    /// Connection for other core modules (the operation history in [`crate::job`]).
+    #[allow(dead_code)]
+    pub(crate) fn conn(&self) -> &Connection {
+        &self.conn
+    }
+
     pub fn path(&self) -> &Path {
         &self.path
     }

@@ -63,7 +63,7 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 
 ## M6: Package management
 
-- [ ] [#40](https://github.com/tranvix0910/vixist/issues/40) PackageManager trait and operation model
+- [x] [#40](https://github.com/tranvix0910/vixist/issues/40) PackageManager trait and operation model
 - [ ] [#41](https://github.com/tranvix0910/vixist/issues/41) Operation job runner with streaming output and history
 - [ ] [#42](https://github.com/tranvix0910/vixist/issues/42) Package name validation and protected packages
 - [ ] [#43](https://github.com/tranvix0910/vixist/issues/43) npm global package management

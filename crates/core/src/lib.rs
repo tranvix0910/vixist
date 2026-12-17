@@ -5,13 +5,20 @@
 pub mod cache;
 pub mod clean;
 mod error;
+pub mod job;
+pub mod leftovers;
 mod model;
+mod package;
 mod provider;
 pub mod scan;
 pub mod settings;
 pub mod size;
 pub mod stale;
+pub mod validate;
 
 pub use error::{Error, Result};
 pub use model::{Artifact, ArtifactKind, Scope};
+pub use package::{
+    InstalledPackage, OpKind, Operation, Outdated, PackageManager, PackageRef, SearchHit,
+};
 pub use provider::{CleanCommand, DirEntryInfo, ProjectHit, Provider};
