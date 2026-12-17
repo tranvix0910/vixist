@@ -43,11 +43,11 @@ impl Provider for Terraform {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::fs;
 
-    fn entries(dir: &Path) -> Vec<DirEntryInfo> {
+    pub(crate) fn entries(dir: &Path) -> Vec<DirEntryInfo> {
         fs::read_dir(dir)
             .unwrap()
             .map(|e| {
