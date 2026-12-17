@@ -1,0 +1,6 @@
+git|2.44.0
+git.install|2.44.0
+git.portable|2.44.0
+git-credential-manager-for-windows|1.20.0
+gitextensions|4.2.1
+github-desktop|3.3.10

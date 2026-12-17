@@ -1,0 +1,5 @@
+git|2.43.0|2.44.0|false
+git.install|2.43.0|2.44.0|false
+nodejs-lts|20.11.0|20.11.1|true
+vscode|1.86.0|1.87.2|false
+vscode.install|1.86.0|1.87.2|false

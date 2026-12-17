@@ -10,7 +10,11 @@ use vixist_core::cache::ScanCache;
 use vixist_core::clean::{self, CleanOpts};
 use vixist_core::scan::{self, ScanEvent, ScanOpts, ScanSummary};
 use vixist_core::settings::Settings;
-use vixist_core::{stale, Artifact, Provider};
+use vixist_core::{stale, Artifact, OpKind, PackageRef, Provider};
+
+// The launching half (spawn_elevated, tail) is for the app's job runner (#48), not vx itself.
+#[allow(dead_code)]
+mod elevate;
 
 #[derive(Parser)]
 #[command(
@@ -76,6 +80,26 @@ enum Command {
         /// Do not ask for confirmation.
         #[arg(long, short)]
         yes: bool,
+    },
+    /// Internal: runs inside the elevated process started through UAC.
+    #[command(subcommand, hide = true)]
+    Op(OpCommand),
+}
+
+#[derive(Subcommand)]
+enum OpCommand {
+    /// Validate one package, run its manager command and log output to `--log`.
+    Run {
+        #[arg(long)]
+        manager: String,
+        #[arg(long, value_parser = parse_op)]
+        op: OpKind,
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        version: Option<String>,
+        #[arg(long)]
+        log: PathBuf,
     },
 }
 
@@ -190,8 +214,51 @@ fn main() -> anyhow::Result<()> {
                 bail!("{} items could not be cleaned", report.failed.len());
             }
         }
+        Command::Op(OpCommand::Run {
+            manager,
+            op,
+            name,
+            version,
+            log,
+        }) => {
+            let pkg = PackageRef {
+                manager,
+                name,
+                version,
+                cask: false,
+            };
+            let status = op_run(op, &pkg, &log);
+            if let Some(e) = status.error {
+                bail!(e);
+            }
+        }
     }
     Ok(())
+}
+
+fn parse_op(s: &str) -> Result<OpKind, String> {
+    serde_json::from_value(serde_json::Value::String(s.into()))
+        .map_err(|_| "expected install, uninstall, upgrade or purge".into())
+}
+
+/// Body of `vx op run`: build the command from the validated package (never from a passed
+/// command line), run it and log everything to `log` for the unelevated side to tail.
+fn op_run(op: OpKind, pkg: &PackageRef, log: &std::path::Path) -> elevate::Status {
+    let managers = vixist_providers::managers();
+    let cmd = managers
+        .iter()
+        .find(|m| m.id() == pkg.manager)
+        .ok_or_else(|| format!("unknown package manager {:?}", pkg.manager))
+        .and_then(|m| m.command(op, pkg).map_err(|e| e.to_string()));
+    match cmd {
+        Ok(cmd) => elevate::run_logged(
+            &cmd.program,
+            &cmd.args,
+            log,
+            vixist_core::job::JobRunner::DEFAULT_TIMEOUT,
+        ),
+        Err(e) => elevate::log_refused(log, e),
+    }
 }
 
 fn list_global(providers: &[Box<dyn Provider>]) -> Vec<Artifact> {
@@ -430,6 +497,24 @@ mod tests {
             last_used: None,
             stale: false,
         }
+    }
+
+    #[test]
+    fn op_run_refuses_unknown_manager_and_bad_names() {
+        assert!(parse_op("purge").is_ok() && parse_op("rm").is_err());
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("op.log");
+        let pkg = PackageRef {
+            manager: "vixist-none".into(),
+            name: "x".into(),
+            version: None,
+            cask: false,
+        };
+        let st = op_run(OpKind::Install, &pkg, &log);
+        assert!(st.error.unwrap().contains("unknown package manager"));
+        assert!(std::fs::read_to_string(&log)
+            .unwrap()
+            .contains(elevate::STATUS_KEY));
     }
 
     #[test]

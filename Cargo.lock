@@ -4557,8 +4557,10 @@ dependencies = [
  "anyhow",
  "clap",
  "serde_json",
+ "tempfile",
  "vixist-core",
  "vixist-providers",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
