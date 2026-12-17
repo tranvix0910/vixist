@@ -35,24 +35,20 @@ impl Provider for Homebrew {
         Ok(list(prefix().as_deref(), cache_dir().as_deref()))
     }
 
+    /// `brew uninstall` for formulae and casks. The download cache gets no command:
+    /// `brew cleanup` also removes old formula versions outside the cache dir.
     fn native_clean_command(&self, artifact: &Artifact) -> Option<CleanCommand> {
-        let args: Vec<String> = match (&artifact.scope, artifact.path.parent()?.file_name()) {
-            (Scope::Cache, _) => vec!["cleanup".into()],
-            (_, Some(d)) if d == "Cellar" => {
-                vec![
-                    "uninstall".into(),
-                    "--formula".into(),
-                    artifact.name.clone(),
-                ]
-            }
-            (_, Some(d)) if d == "Caskroom" => {
-                vec!["uninstall".into(), "--cask".into(), artifact.name.clone()]
-            }
+        let kind_dir = artifact.path.parent()?;
+        let flag = match kind_dir.file_name()? {
+            d if d == "Cellar" => "--formula",
+            d if d == "Caskroom" => "--cask",
             _ => return None,
         };
+        // Absolute path: an app started from Finder has no Homebrew dir on PATH.
+        let brew = kind_dir.parent()?.join("bin").join("brew");
         Some(CleanCommand {
-            program: "brew".into(),
-            args,
+            program: brew.to_string_lossy().into_owned(),
+            args: vec!["uninstall".into(), flag.into(), artifact.name.clone()],
         })
     }
 }
@@ -172,7 +168,9 @@ mod tests {
         let cmd = |i: usize| Homebrew.native_clean_command(&a[i]).unwrap().args.join(" ");
         assert_eq!(cmd(0), "uninstall --formula awscli");
         assert_eq!(cmd(2), "uninstall --cask drawio");
-        assert_eq!(cmd(3), "cleanup");
+        assert!(Homebrew.native_clean_command(&a[3]).is_none());
+        let prog = Homebrew.native_clean_command(&a[0]).unwrap().program;
+        assert!(Path::new(&prog).ends_with("bin/brew"), "{prog}");
     }
 
     #[test]

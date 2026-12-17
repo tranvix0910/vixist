@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Artifact, CleanCommand, Provider};
+use crate::{Artifact, CleanCommand, DirEntryInfo, Provider, Scope};
 
 /// How to clean.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,7 +60,7 @@ pub fn plan(artifacts: &[Artifact], opts: &CleanOpts) -> CleanPlan {
         if out.items.iter().any(|i| i.path == a.path) {
             continue;
         }
-        match protected_reason(&a.path) {
+        match protected_reason(&a.path).filter(|_| !is_pseudo(&a.path)) {
             Some(why) => out.refused.push(CleanFailure {
                 path: a.path.clone(),
                 error: why.into(),
@@ -93,6 +93,28 @@ pub fn plan_paths(paths: &[PathBuf], known: &[Artifact], opts: &CleanOpts) -> Cl
     out
 }
 
+/// A pseudo path such as `docker:image/<id>`: the artifact lives outside the
+/// filesystem and only a native command can clean it.
+fn is_pseudo(path: &Path) -> bool {
+    !path.has_root()
+        && path
+            .to_str()
+            .and_then(|s| s.split_once(':'))
+            .is_some_and(|(scheme, _)| {
+                scheme.len() > 1 && scheme.chars().all(|c| c.is_ascii_alphanumeric())
+            })
+}
+
+/// Case-folded path for comparisons: APFS and NTFS are case-insensitive by default.
+fn fold(path: &Path) -> String {
+    let s = path.to_string_lossy();
+    if cfg!(any(target_os = "macos", windows)) {
+        s.to_lowercase()
+    } else {
+        s.into_owned()
+    }
+}
+
 /// Why `path` must never be removed, or `None` when it may be.
 fn protected_reason(path: &Path) -> Option<&'static str> {
     if !path.is_absolute() || path.components().any(|c| matches!(c, Component::ParentDir)) {
@@ -101,7 +123,8 @@ fn protected_reason(path: &Path) -> Option<&'static str> {
     if path.parent().is_none() {
         return Some("refusing to remove a filesystem root");
     }
-    if dirs::home_dir().is_some_and(|h| h.starts_with(path)) {
+    let folded = fold(path);
+    if dirs::home_dir().is_some_and(|h| h.ancestors().any(|a| fold(a) == folded)) {
         return Some("refusing to remove the home directory or its parent");
     }
     let user_dirs = [
@@ -116,12 +139,42 @@ fn protected_reason(path: &Path) -> Option<&'static str> {
         dirs::audio_dir(),
         dirs::video_dir(),
     ];
-    if user_dirs.iter().flatten().any(|d| d == path)
-        || SYSTEM_DIRS.iter().any(|d| path == Path::new(d))
+    if user_dirs
+        .into_iter()
+        .flatten()
+        .chain(system_dirs())
+        .any(|d| fold(&d) == folded)
     {
         return Some("refusing to remove a system or user folder");
     }
     None
+}
+
+#[cfg(not(windows))]
+fn system_dirs() -> Vec<PathBuf> {
+    SYSTEM_DIRS.iter().map(PathBuf::from).collect()
+}
+
+/// Windows folders from the environment (any drive), with the usual defaults.
+#[cfg(windows)]
+fn system_dirs() -> Vec<PathBuf> {
+    [
+        ("SystemRoot", r"C:\Windows"),
+        ("ProgramFiles", r"C:\Program Files"),
+        ("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+        ("ProgramData", r"C:\ProgramData"),
+        ("PUBLIC", r"C:\Users\Public"),
+    ]
+    .iter()
+    .flat_map(|(var, default)| {
+        [
+            std::env::var_os(var).map(PathBuf::from),
+            Some(PathBuf::from(default)),
+        ]
+    })
+    .flatten()
+    .chain([PathBuf::from(r"C:\Users")])
+    .collect()
 }
 
 #[cfg(target_os = "macos")]
@@ -144,14 +197,6 @@ const SYSTEM_DIRS: &[&str] = &[
     "/usr/local",
     "/var",
 ];
-#[cfg(windows)]
-const SYSTEM_DIRS: &[&str] = &[
-    r"C:\Windows",
-    r"C:\Program Files",
-    r"C:\Program Files (x86)",
-    r"C:\ProgramData",
-    r"C:\Users",
-];
 #[cfg(not(any(target_os = "macos", windows)))]
 const SYSTEM_DIRS: &[&str] = &[
     "/bin",
@@ -171,6 +216,42 @@ const SYSTEM_DIRS: &[&str] = &[
     "/var",
 ];
 
+/// Why `path` is no longer the artifact that was scanned, if it is not.
+///
+/// A link in an ancestor would redirect the delete elsewhere. Top-level links such as
+/// macOS `/var -> /private/var` are allowed: creating one needs admin rights.
+fn moved_reason(item: &Artifact, providers: &[Box<dyn Provider>]) -> Option<String> {
+    let linked = item
+        .path
+        .ancestors()
+        .skip(1)
+        .filter(|a| a.parent().and_then(Path::parent).is_some())
+        .find(|a| std::fs::symlink_metadata(a).is_ok_and(|m| m.file_type().is_symlink()));
+    if let Some(a) = linked {
+        return Some(format!("{} is a link, refusing to follow it", a.display()));
+    }
+    let Scope::Project(dir) = &item.scope else {
+        return None;
+    };
+    // The scan cache can be old: the provider must still detect this exact dir.
+    let entries: Vec<DirEntryInfo> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| DirEntryInfo {
+            name: e.file_name().to_string_lossy().into_owned(),
+            is_dir: e.file_type().is_ok_and(|t| t.is_dir()),
+        })
+        .collect();
+    let still = providers
+        .iter()
+        .filter(|p| p.id() == item.provider)
+        .filter_map(|p| p.detect_project(dir, &entries))
+        .flatten()
+        .any(|h| h.path == item.path);
+    (!still).then(|| "no longer detected as an artifact, rescan first".into())
+}
+
 /// Max time a provider's native clean command may run before it is killed.
 const NATIVE_TIMEOUT: Duration = Duration::from_secs(300);
 
@@ -178,25 +259,33 @@ const NATIVE_TIMEOUT: Duration = Duration::from_secs(300);
 /// Only ever removes `item.path` of planned artifacts. A dry run touches nothing and
 /// reports what would be cleaned.
 ///
-/// When the item's provider (looked up by id in `providers`) has a native clean
-/// command, it is preferred for permanent cleans and for paths that do not exist on
-/// disk; native commands do not go through the Trash, so a Trash clean of a real path
-/// moves it to the Trash instead. If the command fails, the path is removed directly.
+/// Each item is re-checked first: still not protected, no link in its ancestors, and
+/// for project artifacts still detected by its provider (looked up by id in `providers`).
+///
+/// Global packages and toolchains with a native command (`brew uninstall`, ...) are
+/// only ever removed by it, so the package manager's own checks apply; if it fails the
+/// item fails. Caches prefer their native command for permanent cleans and fall back to
+/// deleting the dir. Pseudo paths (`docker:...`) need a native command.
 pub fn execute(plan: &CleanPlan, providers: &[Box<dyn Provider>]) -> CleanReport {
     let mut report = CleanReport {
         dry_run: plan.dry_run,
         ..CleanReport::default()
     };
     for item in &plan.items {
-        // Re-check: a plan may come from outside `plan()` (deserialized, hand-built).
-        let result = match protected_reason(&item.path) {
-            Some(why) => Err(why.to_string()),
-            None if plan.dry_run => Ok(()),
-            None => clean_one(item, plan.permanent, providers),
-        };
+        let native = providers
+            .iter()
+            .find(|p| p.id() == item.provider)
+            .and_then(|p| p.native_clean_command(item));
+        let result = check(item, native.as_ref(), providers).and_then(|()| {
+            if plan.dry_run {
+                Ok(item.size)
+            } else {
+                clean_one(item, native.as_ref(), plan.permanent)
+            }
+        });
         match result {
-            Ok(()) => {
-                report.freed_bytes += item.size;
+            Ok(freed) => {
+                report.freed_bytes += freed;
                 report.cleaned.push(item.path.clone());
             }
             Err(error) => report.failed.push(CleanFailure {
@@ -208,32 +297,62 @@ pub fn execute(plan: &CleanPlan, providers: &[Box<dyn Provider>]) -> CleanReport
     report
 }
 
-fn clean_one(
+/// Re-check: a plan may be old, deserialized or hand-built.
+fn check(
     item: &Artifact,
-    permanent: bool,
+    native: Option<&CleanCommand>,
     providers: &[Box<dyn Provider>],
 ) -> Result<(), String> {
+    if is_pseudo(&item.path) {
+        return match native {
+            Some(_) => Ok(()),
+            None => Err("no native clean command for this item".into()),
+        };
+    }
+    if let Some(why) = protected_reason(&item.path) {
+        return Err(why.into());
+    }
+    match moved_reason(item, providers) {
+        Some(why) => Err(why),
+        None => Ok(()),
+    }
+}
+
+/// Clean one checked item; returns the bytes freed.
+fn clean_one(
+    item: &Artifact,
+    native: Option<&CleanCommand>,
+    permanent: bool,
+) -> Result<u64, String> {
+    if is_pseudo(&item.path) {
+        // shortcut: trusts the size the daemon reported; re-query docker if prune leaves much behind.
+        return native
+            .map_or(Err("no native clean command".into()), |c| {
+                run_with_timeout(c, NATIVE_TIMEOUT)
+            })
+            .map(|()| item.size);
+    }
     let exists = item.path.symlink_metadata().is_ok();
-    let native = providers
-        .iter()
-        .find(|p| p.id() == item.provider)
-        .and_then(|p| p.native_clean_command(item));
-    if let Some(cmd) = native.filter(|_| permanent || !exists) {
-        let ran = run_with_timeout(&cmd, NATIVE_TIMEOUT);
-        if ran.is_ok() || item.path.symlink_metadata().is_err() {
-            return ran;
+    let uninstall = item.scope == Scope::Global;
+    if let Some(cmd) = native.filter(|_| uninstall || permanent || !exists) {
+        let ran = run_with_timeout(cmd, NATIVE_TIMEOUT);
+        let left = crate::size::dir_size(&item.path).bytes;
+        if ran.is_ok() || uninstall || left == 0 {
+            // pnpm store prune, brew cleanup ... may remove only part of the dir.
+            return ran.map(|()| item.size.saturating_sub(left));
         }
     }
     if !exists {
         return Err("path does not exist".into());
     }
     if permanent {
-        remove_permanently(&item.path).map_err(|e| e.to_string())
+        remove_permanently(&item.path).map_err(|e| e.to_string())?;
     } else {
         trash_context()
             .delete(&item.path)
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
     }
+    Ok(item.size)
 }
 
 fn trash_context() -> trash::TrashContext {
@@ -310,7 +429,7 @@ fn run_with_timeout(cmd: &CleanCommand, timeout: Duration) -> Result<(), String>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ArtifactKind, Scope};
+    use crate::{ArtifactKind, ProjectHit};
 
     fn art(path: impl Into<PathBuf>, size: u64) -> Artifact {
         Artifact {
@@ -369,7 +488,7 @@ mod tests {
         if let Some(d) = dirs::document_dir() {
             bad.push(art(d, 1));
         }
-        bad.push(art(SYSTEM_DIRS[0], 1));
+        bad.push(art(&system_dirs()[0], 1));
         let p = plan(&bad, &opts(false, true));
         assert!(p.items.is_empty());
         assert_eq!(p.refused.len(), bad.len());
@@ -500,6 +619,146 @@ mod tests {
         let r = execute(&plan(&[art(&nm, 1)], &opts(false, true)), &providers);
         assert!(r.failed.is_empty(), "{:?}", r.failed);
         assert!(!nm.exists());
+    }
+
+    #[test]
+    fn failing_uninstall_never_falls_back_to_delete() {
+        let (_dir, nm) = fixture();
+        let cmd = CleanCommand {
+            program: "vixist-no-such-program".into(),
+            args: vec![],
+        };
+        let providers: Vec<Box<dyn Provider>> = vec![Box::new(Native(cmd))];
+        let mut a = art(&nm, 1);
+        a.scope = Scope::Global;
+        for permanent in [true, false] {
+            let r = execute(
+                &plan(std::slice::from_ref(&a), &opts(false, permanent)),
+                &providers,
+            );
+            assert_eq!(r.failed.len(), 1);
+            assert!(nm.join("pkg/index.js").exists());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn partial_native_clean_reports_only_what_was_freed() {
+        let (_dir, nm) = fixture();
+        let cmd = CleanCommand {
+            program: "true".into(),
+            args: vec![],
+        };
+        let providers: Vec<Box<dyn Provider>> = vec![Box::new(Native(cmd))];
+        let size = crate::size::dir_size(&nm).bytes;
+        let r = execute(&plan(&[art(&nm, size)], &opts(false, true)), &providers);
+        assert!(r.failed.is_empty(), "{:?}", r.failed);
+        assert_eq!(r.freed_bytes, 0);
+        assert!(nm.exists());
+    }
+
+    #[test]
+    fn pseudo_paths_need_a_native_command() {
+        let mut a = art("docker:image/sha256:abc", 9);
+        a.provider = "docker".into();
+        let p = plan(&[a.clone()], &opts(false, true));
+        assert_eq!(p.items.len(), 1, "{:?}", p.refused);
+        // No provider for it: fails instead of touching the filesystem.
+        let r = execute(&p, &[]);
+        assert_eq!(r.failed.len(), 1);
+        assert!(!is_pseudo(Path::new("/x:y")) && !is_pseudo(Path::new("C:x")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pseudo_path_runs_native_command() {
+        let cmd = CleanCommand {
+            program: "true".into(),
+            args: vec![],
+        };
+        let providers: Vec<Box<dyn Provider>> = vec![Box::new(Native(cmd))];
+        let r = execute(
+            &plan(&[art("docker:build-cache", 9)], &opts(false, true)),
+            &providers,
+        );
+        assert!(r.failed.is_empty(), "{:?}", r.failed);
+        assert_eq!(r.freed_bytes, 9);
+    }
+
+    /// Detects `node_modules` next to `package.json`.
+    struct Detect;
+    impl Provider for Detect {
+        fn id(&self) -> &'static str {
+            "npm"
+        }
+        fn display_name(&self) -> &'static str {
+            "npm"
+        }
+        fn detect_project(&self, dir: &Path, e: &[DirEntryInfo]) -> Option<Vec<ProjectHit>> {
+            e.iter().any(|e| e.name == "package.json").then(|| {
+                vec![ProjectHit {
+                    path: dir.join("node_modules"),
+                    name: "node_modules".into(),
+                    kind: crate::ArtifactKind::Dependencies,
+                    version: None,
+                }]
+            })
+        }
+    }
+
+    fn project_art(dir: &Path) -> Artifact {
+        let mut a = art(dir.join("node_modules"), 1);
+        a.scope = Scope::Project(dir.to_path_buf());
+        a
+    }
+
+    #[test]
+    fn stale_project_artifact_is_refused() {
+        let (dir, nm) = fixture();
+        let providers: Vec<Box<dyn Provider>> = vec![Box::new(Detect)];
+        // No package.json: the folder is no longer a detected artifact.
+        let a = project_art(dir.path());
+        let r = execute(
+            &plan(std::slice::from_ref(&a), &opts(false, true)),
+            &providers,
+        );
+        assert_eq!(r.failed.len(), 1);
+        assert!(nm.join("pkg/index.js").exists());
+
+        std::fs::write(dir.path().join("package.json"), "{}").unwrap();
+        let r = execute(&plan(&[a], &opts(false, true)), &providers);
+        assert!(r.failed.is_empty(), "{:?}", r.failed);
+        assert!(!nm.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_ancestor_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let other = tmp.path().join("other");
+        std::fs::create_dir_all(other.join("node_modules")).unwrap();
+        std::fs::write(other.join("node_modules/keep"), "x").unwrap();
+        std::fs::write(other.join("package.json"), "{}").unwrap();
+        let proj = tmp.path().join("proj");
+        std::os::unix::fs::symlink(&other, &proj).unwrap();
+        let providers: Vec<Box<dyn Provider>> = vec![Box::new(Detect)];
+        let r = execute(&plan(&[project_art(&proj)], &opts(false, true)), &providers);
+        assert_eq!(r.failed.len(), 1);
+        assert!(other.join("node_modules/keep").exists());
+    }
+
+    #[cfg(any(target_os = "macos", windows))]
+    #[test]
+    fn protected_check_ignores_case() {
+        let home = dirs::home_dir().unwrap();
+        let lower = PathBuf::from(home.to_string_lossy().to_lowercase());
+        let upper = PathBuf::from(home.to_string_lossy().to_uppercase());
+        assert!(protected_reason(&lower).is_some());
+        assert!(protected_reason(&upper).is_some());
+        #[cfg(target_os = "macos")]
+        assert!(protected_reason(Path::new("/users")).is_some());
+        #[cfg(windows)]
+        assert!(protected_reason(Path::new(r"C:\WINDOWS")).is_some());
     }
 
     #[cfg(unix)]

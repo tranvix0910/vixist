@@ -40,7 +40,8 @@ impl Provider for Scoop {
             _ => vec!["uninstall".into(), artifact.name.clone()],
         };
         Some(CleanCommand {
-            program: "scoop".into(),
+            // Scoop ships `scoop.cmd`/`scoop.ps1` shims only, no `scoop.exe`.
+            program: if cfg!(windows) { "scoop.cmd" } else { "scoop" }.into(),
             args,
         })
     }
