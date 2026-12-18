@@ -84,3 +84,5 @@ Add `--json` to `scan` and `list` for machine-readable output. Full guide: [docs
 ## License
 
 [MIT](LICENSE)
+
+Provider logos come from [Simple Icons](https://simpleicons.org) (CC0-1.0). npm, Terraform, Docker, Homebrew and the other names and logos are trademarks of their owners and are shown only to identify each tool.
