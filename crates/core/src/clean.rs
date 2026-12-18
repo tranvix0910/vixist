@@ -362,10 +362,16 @@ pub fn execute_with(
                 prog.files = report.files;
                 prog.freed_bytes = report.freed_bytes;
             }
-            Err(error) => report.failed.push(CleanFailure {
-                path: item.path.clone(),
-                error,
-            }),
+            Err(error) => {
+                // A permanent delete can stop partway (a program wrote into the folder):
+                // what it already removed is freed, so count it.
+                report.freed_bytes += prog.freed_bytes - base_bytes;
+                report.files += prog.files - base_files;
+                report.failed.push(CleanFailure {
+                    path: item.path.clone(),
+                    error,
+                });
+            }
         }
     }
     prog.files = report.files;
@@ -429,7 +435,10 @@ fn clean_one(
     }
     if permanent {
         let mut n = Counter::new(tick);
-        remove_permanently(&item.path, &mut n).map_err(|e| explain(&e.to_string()))?;
+        let done = remove_permanently(&item.path, &mut n);
+        // Report the exact totals, also when the delete stopped partway.
+        (n.tick)(n.files, n.bytes);
+        done.map_err(|e| explain(&e.to_string()))?;
         Ok((item.size, n.files))
     } else {
         // The Trash moves the folder in one call, so count its files first.
@@ -467,9 +476,14 @@ impl<'a> Counter<'a> {
     }
 }
 
-/// Add what to do next to the Windows errors users hit most when cleaning.
+/// Add what to do next to the errors users hit most when cleaning.
 fn explain(err: &str) -> String {
-    let hint = if err.contains("(os error 32)") {
+    let hint = if err.contains("(os error 66)")
+        || err.contains("(os error 39)")
+        || err.contains("(os error 145)")
+    {
+        "a program added files while it was being removed (for example a running uv, npm or IDE); most of it is gone, close that program and clean again"
+    } else if err.contains("(os error 32)") {
         "a program is using files in this folder; close it and try again"
     } else if err.contains("(os error 5)") {
         "a program may be using files in this folder, or it needs administrator rights; close programs that use it and try again"
@@ -639,6 +653,37 @@ mod tests {
             Some((600, 600))
         );
         assert!(seen.windows(2).all(|w| w[0].files <= w[1].files));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn partial_permanent_delete_counts_what_was_removed() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let nm = dir.path().join("node_modules");
+        std::fs::create_dir_all(&nm).unwrap();
+        for i in 0..10 {
+            std::fs::write(nm.join(format!("f{i}")), "xx").unwrap();
+        }
+        // A read-only folder lets its own files go but not its child dir, so the
+        // delete stops after removing the files, like a program writing into it.
+        let sub = nm.join("sub");
+        std::fs::create_dir_all(sub.join("held")).unwrap();
+        std::fs::write(sub.join("held/x"), "x").unwrap();
+        std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let r = execute(&plan(&[art(&nm, 21)], &opts(false, true)), &[]);
+        std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(r.failed.len(), 1, "{:?}", r.failed);
+        // read_dir order is unspecified, so how much went before the error varies.
+        // What was removed must be counted, not dropped as before.
+        assert!(r.files > 0 && r.freed_bytes > 0, "nothing counted");
+        assert!(r.freed_bytes <= 21, "{} bytes", r.freed_bytes);
+        assert!(nm.exists());
+    }
+
+    #[test]
+    fn explains_directory_not_empty() {
+        assert!(explain("Directory not empty (os error 66)").contains("close that program"));
     }
 
     #[test]
