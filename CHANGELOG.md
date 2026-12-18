@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.2.0](https://github.com/tranvix0910/vixist/compare/v0.1.0...v0.2.0) (2026-12-17)
+
+
+### Features
+
+* **app:** safety status, filters, grouping and one-click reclaim (Closes [#55](https://github.com/tranvix0910/vixist/issues/55)) ([e504b82](https://github.com/tranvix0910/vixist/commit/e504b8239fb9ea24becda34444f5d778135e8085))
+* **core:** rate every artifact safe, review or keep (Closes [#54](https://github.com/tranvix0910/vixist/issues/54)) ([f3ca9b5](https://github.com/tranvix0910/vixist/commit/f3ca9b5570ea181e141c4d3c308eb46152c1c0e7))
+* **providers:** add Chocolatey package management with UAC elevation (Closes [#45](https://github.com/tranvix0910/vixist/issues/45)) ([2489ac8](https://github.com/tranvix0910/vixist/commit/2489ac89552531a4a504eaf672b02de537fe942b))
+* **providers:** add winget and scoop package management (Closes [#46](https://github.com/tranvix0910/vixist/issues/46)) ([ed3a03b](https://github.com/tranvix0910/vixist/commit/ed3a03b0c12e5669faffd319392c4f66db199ca4))
+
+
+### Bug fixes
+
+* **app:** enable the windows-sys feature that ShellExecuteExW needs ([1281db4](https://github.com/tranvix0910/vixist/commit/1281db48dd32962fddfe8aa5bd86fc563aa838ce)), closes [#45](https://github.com/tranvix0910/vixist/issues/45)
+* **app:** install casks from Discover and surface package list errors ([2538d7c](https://github.com/tranvix0910/vixist/commit/2538d7cc280b0a965276050a114262dd0a5c3b2f)), closes [#49](https://github.com/tranvix0910/vixist/issues/49)
+* **app:** keep global packages and caches across restarts ([8dfaea5](https://github.com/tranvix0910/vixist/commit/8dfaea52b25ea2bd769cdc809631849d627a3d3f))
+* **cli,app:** run Chocolatey through UAC and harden the elevated side ([a289bd1](https://github.com/tranvix0910/vixist/commit/a289bd18b5278624824de13aa3ea02417666633b))
+* **cli:** print plain values in vx outdated ([28079e2](https://github.com/tranvix0910/vixist/commit/28079e209105390eba5049fb7df066ec81c24eb6)), closes [#51](https://github.com/tranvix0910/vixist/issues/51)
+* **core,providers:** Windows clean failures from cargo paths, Chocolatey and locked folders ([96229b4](https://github.com/tranvix0910/vixist/commit/96229b46d7136a7233d5a63b53d5e868e8af2568))
+* **core:** silence unused bundle-id leftover keys on Windows ([e6175e7](https://github.com/tranvix0910/vixist/commit/e6175e75d394659192b3757b00005061b96d832e))
+* integrate pm-ui with the package Tauri commands ([6427c3a](https://github.com/tranvix0910/vixist/commit/6427c3a83491ea24484fd0f099b737ec876124ec))
+* **providers:** use a unique npm write-probe name per call ([9935c6b](https://github.com/tranvix0910/vixist/commit/9935c6bdff9f81aa1b027bf0a6ee9ab5701b5672)), closes [#43](https://github.com/tranvix0910/vixist/issues/43)
+* **providers:** validate local-file names, tap names, casks and Windows spawning ([36a9a30](https://github.com/tranvix0910/vixist/commit/36a9a305264e2ddc1a2e668a1126e2262f5dda2f))
+
+
+### Performance
+
+* **core:** reuse cached artifact sizes and stay on one filesystem (Closes [#17](https://github.com/tranvix0910/vixist/issues/17)) ([7c34e63](https://github.com/tranvix0910/vixist/commit/7c34e633c4fa54727962acc771016167c64c68d9))
+* **core:** size directories without per-file handles on Windows ([98bf4ad](https://github.com/tranvix0910/vixist/commit/98bf4add45d2cb93096798acd123bc4985cff438)), closes [#6](https://github.com/tranvix0910/vixist/issues/6)
+
 ## 0.1.0 (2026-12-17)
 
 
