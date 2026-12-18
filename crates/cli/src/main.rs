@@ -292,8 +292,9 @@ fn main() -> anyhow::Result<()> {
                 eprintln!("failed: {}: {}", f.path.display(), f.error);
             }
             eprintln!(
-                "cleaned {} items, freed {}",
+                "cleaned {} items ({} files), freed {}",
                 report.cleaned.len(),
+                report.files,
                 human_size(report.freed_bytes)
             );
             forget_cleaned(&report.cleaned);

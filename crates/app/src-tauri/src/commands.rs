@@ -19,6 +19,7 @@ use vixist_core::{safety, stale, Artifact};
 pub const EVENT_FOUND: &str = "scan://found";
 pub const EVENT_PROGRESS: &str = "scan://progress";
 pub const EVENT_DONE: &str = "scan://done";
+pub const EVENT_CLEAN_PROGRESS: &str = "clean://progress";
 
 type CmdResult<T> = Result<T, String>;
 
@@ -127,12 +128,24 @@ pub fn plan_clean(paths: Vec<String>, permanent: bool) -> CmdResult<CleanPlan> {
 
 /// Clean the known artifacts at `paths` and drop them from the cache.
 #[tauri::command(async)]
-pub fn execute_clean(paths: Vec<String>, permanent: bool) -> CmdResult<CleanReport> {
+pub fn execute_clean(
+    app: AppHandle,
+    paths: Vec<String>,
+    permanent: bool,
+) -> CmdResult<CleanReport> {
     let mut known = load_cache()?;
     known.extend(last_global());
     let plan = clean_plan(&paths, &known, false, permanent);
+    // At most ~10 events a second: a big node_modules reports every 256 files.
+    let mut last = std::time::Instant::now() - std::time::Duration::from_secs(1);
     // execute() re-checks every item on disk, so a stale listing cannot widen what is removed.
-    let report = clean::execute(&plan, &vixist_providers::all());
+    let report = clean::execute_with(&plan, &vixist_providers::all(), &mut |p| {
+        let new_item = p.files == 0 && p.freed_bytes == 0;
+        if new_item || last.elapsed() >= std::time::Duration::from_millis(100) {
+            last = std::time::Instant::now();
+            let _ = app.emit(EVENT_CLEAN_PROGRESS, p);
+        }
+    });
     let p = ScanCache::default_path().ok_or("no data directory")?;
     let mut cache = ScanCache::open(&p).map_err(err)?;
     for path in &report.cleaned {

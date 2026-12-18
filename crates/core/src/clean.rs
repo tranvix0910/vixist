@@ -47,7 +47,24 @@ pub struct CleanReport {
     pub cleaned: Vec<PathBuf>,
     pub failed: Vec<CleanFailure>,
     pub freed_bytes: u64,
+    /// Files removed (or moved to the Trash). Zero for items cleaned by a native command.
+    #[serde(default)]
+    pub files: u64,
     pub dry_run: bool,
+}
+
+/// Live progress of [`execute_with`]. JSON field names match the app's `CleanProgress`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CleanProgress {
+    /// Item being cleaned now, 1-based.
+    pub item: usize,
+    pub items: usize,
+    pub path: PathBuf,
+    /// Files removed so far across all items.
+    pub files: u64,
+    /// Bytes freed so far across all items.
+    pub freed_bytes: u64,
+    pub total_bytes: u64,
 }
 
 /// Build a plan for removing `artifacts`. Does not touch the disk.
@@ -293,26 +310,57 @@ const NATIVE_TIMEOUT: Duration = Duration::from_secs(300);
 /// item fails. Caches prefer their native command for permanent cleans and fall back to
 /// deleting the dir. Pseudo paths (`docker:...`) need a native command.
 pub fn execute(plan: &CleanPlan, providers: &[Box<dyn Provider>]) -> CleanReport {
+    execute_with(plan, providers, &mut |_| {})
+}
+
+/// [`execute`] that reports progress: once when each item starts, then every few
+/// hundred files while a permanent delete walks a folder, and once when it ends.
+pub fn execute_with(
+    plan: &CleanPlan,
+    providers: &[Box<dyn Provider>],
+    on_progress: &mut dyn FnMut(&CleanProgress),
+) -> CleanReport {
     let mut report = CleanReport {
         dry_run: plan.dry_run,
         ..CleanReport::default()
     };
-    for item in &plan.items {
+    let mut prog = CleanProgress {
+        items: plan.items.len(),
+        total_bytes: plan.total_bytes,
+        ..CleanProgress::default()
+    };
+    for (i, item) in plan.items.iter().enumerate() {
+        prog.item = i + 1;
+        prog.path = item.path.clone();
+        on_progress(&prog);
         let native = providers
             .iter()
             .find(|p| p.id() == item.provider)
             .and_then(|p| p.native_clean_command(item));
+        let (base_files, base_bytes) = (prog.files, prog.freed_bytes);
         let result = check(item, native.as_ref(), providers).and_then(|()| {
             if plan.dry_run {
-                Ok(item.size)
+                Ok((item.size, 0))
             } else {
-                clean_one(item, native.as_ref(), plan.permanent)
+                clean_one(
+                    item,
+                    native.as_ref(),
+                    plan.permanent,
+                    &mut |files, bytes| {
+                        prog.files = base_files + files;
+                        prog.freed_bytes = base_bytes + bytes;
+                        on_progress(&prog);
+                    },
+                )
             }
         });
         match result {
-            Ok(freed) => {
+            Ok((freed, files)) => {
                 report.freed_bytes += freed;
+                report.files += files;
                 report.cleaned.push(item.path.clone());
+                prog.files = report.files;
+                prog.freed_bytes = report.freed_bytes;
             }
             Err(error) => report.failed.push(CleanFailure {
                 path: item.path.clone(),
@@ -320,6 +368,9 @@ pub fn execute(plan: &CleanPlan, providers: &[Box<dyn Provider>]) -> CleanReport
             }),
         }
     }
+    prog.files = report.files;
+    prog.freed_bytes = report.freed_bytes;
+    on_progress(&prog);
     report
 }
 
@@ -347,19 +398,21 @@ fn check(
     }
 }
 
-/// Clean one checked item; returns the bytes freed.
+/// Clean one checked item; returns (bytes freed, files removed). `tick(files, bytes)`
+/// reports a permanent delete's running totals for this item.
 fn clean_one(
     item: &Artifact,
     native: Option<&CleanCommand>,
     permanent: bool,
-) -> Result<u64, String> {
+    tick: &mut dyn FnMut(u64, u64),
+) -> Result<(u64, u64), String> {
     if is_pseudo(&item.path) {
         // shortcut: trusts the size the daemon reported; re-query docker if prune leaves much behind.
         return native
             .map_or(Err("no native clean command".into()), |c| {
                 run_with_timeout(c, NATIVE_TIMEOUT)
             })
-            .map(|()| item.size);
+            .map(|()| (item.size, 0));
     }
     let exists = item.path.symlink_metadata().is_ok();
     let uninstall = item.scope == Scope::Global;
@@ -368,20 +421,50 @@ fn clean_one(
         let left = crate::size::dir_size(&item.path).bytes;
         if ran.is_ok() || uninstall || left == 0 {
             // pnpm store prune, brew cleanup ... may remove only part of the dir.
-            return ran.map(|()| item.size.saturating_sub(left));
+            return ran.map(|()| (item.size.saturating_sub(left), 0));
         }
     }
     if !exists {
         return Err("path does not exist".into());
     }
     if permanent {
-        remove_permanently(&item.path).map_err(|e| explain(&e.to_string()))?;
+        let mut n = Counter::new(tick);
+        remove_permanently(&item.path, &mut n).map_err(|e| explain(&e.to_string()))?;
+        Ok((item.size, n.files))
     } else {
+        // The Trash moves the folder in one call, so count its files first.
+        let files = crate::size::dir_size(&item.path).files;
         trash_context()
             .delete(&item.path)
             .map_err(|e| explain(&e.to_string()))?;
+        tick(files, item.size);
+        Ok((item.size, files))
     }
-    Ok(item.size)
+}
+
+/// Running file and byte totals for a permanent delete, reported every 256 files.
+struct Counter<'a> {
+    files: u64,
+    bytes: u64,
+    tick: &'a mut dyn FnMut(u64, u64),
+}
+
+impl<'a> Counter<'a> {
+    fn new(tick: &'a mut dyn FnMut(u64, u64)) -> Self {
+        Self {
+            files: 0,
+            bytes: 0,
+            tick,
+        }
+    }
+
+    fn file(&mut self, bytes: u64) {
+        self.files += 1;
+        self.bytes += bytes;
+        if self.files.is_multiple_of(256) {
+            (self.tick)(self.files, self.bytes);
+        }
+    }
 }
 
 /// Add what to do next to the Windows errors users hit most when cleaning.
@@ -409,17 +492,41 @@ fn trash_context() -> trash::TrashContext {
 }
 
 /// Delete `path` without following links: a symlink or junction is removed itself.
-fn remove_permanently(path: &Path) -> std::io::Result<()> {
+/// Walks the tree file by file so `n` can report progress on huge folders.
+fn remove_permanently(path: &Path, n: &mut Counter) -> std::io::Result<()> {
     let path = long_path(path);
-    let ft = std::fs::symlink_metadata(&path)?.file_type();
+    let meta = std::fs::symlink_metadata(&path)?;
+    let ft = meta.file_type();
     if ft.is_symlink() {
         // Directory symlinks and junctions on Windows need remove_dir.
-        std::fs::remove_file(&path).or_else(|_| std::fs::remove_dir(&path))
+        std::fs::remove_file(&path).or_else(|_| std::fs::remove_dir(&path))?;
+        n.file(0);
+        Ok(())
     } else if ft.is_dir() {
-        remove_dir_all::remove_dir_all(&path)
+        for e in std::fs::read_dir(&path)? {
+            remove_permanently(&e?.path(), n)?;
+        }
+        // Read-only folders (some caches) need their flag cleared before removal.
+        std::fs::remove_dir(&path).or_else(|_| remove_dir_all::remove_dir_all(&path))
     } else {
-        std::fs::remove_file(&path)
+        remove_file_forced(&path)?;
+        n.file(meta.len());
+        Ok(())
     }
+}
+
+/// Remove a file, clearing the read-only flag if needed (Windows refuses otherwise).
+fn remove_file_forced(path: &Path) -> std::io::Result<()> {
+    std::fs::remove_file(path).or_else(|e| {
+        let mut perm = std::fs::symlink_metadata(path)?.permissions();
+        if !perm.readonly() {
+            return Err(e);
+        }
+        #[allow(clippy::permissions_set_readonly_false)]
+        perm.set_readonly(false);
+        std::fs::set_permissions(path, perm)?;
+        std::fs::remove_file(path)
+    })
 }
 
 /// Windows: prefix with `\\?\` so paths over 260 chars (deep node_modules) work.
@@ -504,6 +611,55 @@ mod tests {
         std::fs::create_dir_all(nm.join("pkg")).unwrap();
         std::fs::write(nm.join("pkg/index.js"), "x").unwrap();
         (dir, nm)
+    }
+
+    #[test]
+    fn permanent_clean_counts_files_and_reports_progress() {
+        let dir = tempfile::tempdir().unwrap();
+        let nm = dir.path().join("node_modules");
+        for i in 0..600 {
+            let f = nm.join(format!("pkg{}", i % 7)).join(format!("f{i}.js"));
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, "x").unwrap();
+        }
+        let p = plan(&[art(&nm, 600)], &opts(false, true));
+        let mut seen = Vec::new();
+        let r = execute_with(&p, &[], &mut |pr| seen.push(pr.clone()));
+        assert!(r.failed.is_empty(), "{:?}", r.failed);
+        assert_eq!(r.files, 600);
+        assert!(!nm.exists());
+        // Start of the item, two ticks at 256 and 512 files, then the final totals.
+        assert_eq!(
+            seen.first().map(|s| (s.item, s.items, s.files)),
+            Some((1, 1, 0))
+        );
+        assert!(seen.iter().any(|s| s.files == 256));
+        assert_eq!(
+            seen.last().map(|s| (s.files, s.freed_bytes)),
+            Some((600, 600))
+        );
+        assert!(seen.windows(2).all(|w| w[0].files <= w[1].files));
+    }
+
+    #[test]
+    fn permanent_clean_removes_read_only_files() {
+        let (_dir, nm) = fixture();
+        let f = nm.join("pkg/index.js");
+        let mut perm = std::fs::metadata(&f).unwrap().permissions();
+        perm.set_readonly(true);
+        std::fs::set_permissions(&f, perm).unwrap();
+        let r = execute(&plan(&[art(&nm, 1)], &opts(false, true)), &[]);
+        assert!(r.failed.is_empty(), "{:?}", r.failed);
+        assert_eq!(r.files, 1);
+        assert!(!nm.exists());
+    }
+
+    #[test]
+    fn dry_run_reports_no_files() {
+        let (_dir, nm) = fixture();
+        let r = execute(&plan(&[art(&nm, 1)], &opts(true, true)), &[]);
+        assert_eq!((r.cleaned.len(), r.files), (1, 0));
+        assert!(nm.exists());
     }
 
     #[test]

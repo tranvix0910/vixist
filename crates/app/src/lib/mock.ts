@@ -189,8 +189,26 @@ export async function invoke(cmd: string, args: Record<string, unknown> = {}): P
     case "plan_clean":
       return plan(args.paths as string[], args.permanent as boolean);
     case "execute_clean": {
-      await new Promise((r) => setTimeout(r, 900));
       const p = plan(args.paths as string[], args.permanent as boolean);
+      // Stream progress like the real command: per item, then running file counts.
+      let files = 0;
+      let freedSoFar = 0;
+      for (const [i, a] of p.items.entries()) {
+        const n = Math.max(1, Math.round(a.size / 40_000));
+        for (let k = 0; k <= 4; k++) {
+          emit("clean://progress", {
+            item: i + 1,
+            items: p.items.length,
+            path: a.path,
+            files: files + Math.round((n * k) / 4),
+            freed_bytes: freedSoFar + Math.round((a.size * k) / 4),
+            total_bytes: p.total_bytes,
+          });
+          await new Promise((r) => setTimeout(r, Math.min(250, 1500 / p.items.length / 5)));
+        }
+        files += n;
+        freedSoFar += a.size;
+      }
       // Fail one item so the failure UI is exercisable.
       const [bad, ...ok] = p.items;
       const failed = p.items.length > 1 ? [{ path: bad.path, error: "Permission denied (os error 13)" }] : [];
@@ -199,7 +217,7 @@ export async function invoke(cmd: string, args: Record<string, unknown> = {}): P
       found = found.filter((a) => !gone.has(a.path));
       cached = cached.filter((a) => !gone.has(a.path));
       const freed = p.items.filter((a) => gone.has(a.path)).reduce((s, a) => s + a.size, 0);
-      return { cleaned, failed, freed_bytes: freed, dry_run: false } satisfies CleanReport;
+      return { cleaned, failed, freed_bytes: freed, files, dry_run: false } satisfies CleanReport;
     }
     case "get_settings":
       return structuredClone(settings);

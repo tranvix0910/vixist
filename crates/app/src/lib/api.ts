@@ -80,7 +80,19 @@ export interface CleanReport {
   cleaned: string[];
   failed: CleanFailure[];
   freed_bytes: number;
+  /** Files removed or moved to the Trash; 0 for items a native command cleaned. */
+  files: number;
   dry_run: boolean;
+}
+
+/** Live progress of execute_clean (event clean://progress). `item` is 1-based. */
+export interface CleanProgress {
+  item: number;
+  items: number;
+  path: string;
+  files: number;
+  freed_bytes: number;
+  total_bytes: number;
 }
 
 export type DeleteMode = "trash" | "permanent";
@@ -100,6 +112,7 @@ export const EVENTS = {
   found: "scan://found",
   progress: "scan://progress",
   done: "scan://done",
+  cleanProgress: "clean://progress",
 } as const;
 
 /** Start a scan; results stream through the scan:// events. Uses settings roots when omitted. */
@@ -124,6 +137,8 @@ export const onProgress = (cb: (p: ScanProgress) => void): Promise<UnlistenFn> =
   listen<ScanProgress>(EVENTS.progress, (e) => cb(e.payload));
 export const onDone = (cb: (s: ScanSummary) => void): Promise<UnlistenFn> =>
   listen<ScanSummary>(EVENTS.done, (e) => cb(e.payload));
+export const onCleanProgress = (cb: (p: CleanProgress) => void): Promise<UnlistenFn> =>
+  listen<CleanProgress>(EVENTS.cleanProgress, (e) => cb(e.payload));
 
 // ---------- Package management (M6) ----------
 // Mirrors src-tauri/src/packages.rs and vixist-core package.rs and job.rs.

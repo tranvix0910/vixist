@@ -6,7 +6,7 @@
   import Trash from "@lucide/svelte/icons/trash";
   import TriangleAlert from "@lucide/svelte/icons/triangle-exclamation-point";
   import { untrack } from "svelte";
-  import { executeClean, planClean, type CleanPlan, type CleanReport } from "../lib/api";
+  import { executeClean, onCleanProgress, planClean, type CleanPlan, type CleanProgress, type CleanReport } from "../lib/api";
   import { store } from "../lib/store.svelte";
   import { bytes } from "../lib/format";
   import ProviderIcon from "./ProviderIcon.svelte";
@@ -19,6 +19,14 @@
   let confirmed = $state(false);
   let running = $state(false);
   let report = $state<CleanReport | null>(null);
+  let progress = $state<CleanProgress | null>(null);
+  let startedAt = 0;
+  let elapsed = $state(0);
+  const pct = $derived(
+    progress?.total_bytes ? Math.min(100, Math.round((progress.freed_bytes / progress.total_bytes) * 100)) : 0,
+  );
+  const files = (n: number) => `${n.toLocaleString()} file${n === 1 ? "" : "s"}`;
+  const secs = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)}s` : `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`);
   let error = $state<string | null>(null);
   // Render at most this many rows per list; a 100k-item selection would freeze the sheet.
   const CAP = 200;
@@ -41,12 +49,19 @@
   async function run() {
     running = true;
     error = null;
+    progress = null;
+    startedAt = performance.now();
+    const timer = setInterval(() => (elapsed = performance.now() - startedAt), 500);
+    const unlisten = await onCleanProgress((p) => (progress = p));
     try {
       report = await executeClean(paths, permanent);
+      elapsed = performance.now() - startedAt;
       await store.removed(report.cleaned);
     } catch (e) {
       error = String(e);
     } finally {
+      unlisten();
+      clearInterval(timer);
       running = false;
     }
   }
@@ -74,6 +89,9 @@
           Freed <strong class="fg num">{bytes(report.freed_bytes)}</strong> from {plural(report.cleaned.length)}{permanent
             ? ""
             : ", moved to the Trash"}.
+        </p>
+        <p class="secondary num">
+          {report.files ? `${files(report.files)} ${permanent ? "deleted" : "moved"} · ` : ""}{secs(elapsed)}
         </p>
       </div>
     </div>
@@ -176,9 +194,29 @@
     {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if running}
-      <div class="progress" role="status">
-        <div class="track"><span></span></div>
-        <span class="secondary">Cleaning… this can take a while for large folders.</span>
+      <div class="progress" role="status" aria-live="polite">
+        <div
+          class="track"
+          class:determinate={!!progress?.freed_bytes}
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress?.freed_bytes ? pct : undefined}
+          aria-label="Clean progress"
+        >
+          <span style:width={progress?.freed_bytes ? `${pct}%` : undefined}></span>
+        </div>
+        {#if progress}
+          <div class="stats num">
+            <span>Item {progress.item.toLocaleString()} of {progress.items.toLocaleString()}</span>
+            <span>{files(progress.files)} {permanent ? "deleted" : "moved"}</span>
+            <span>{bytes(progress.freed_bytes)} of {bytes(progress.total_bytes)}</span>
+            <span class="secondary">{secs(elapsed)}</span>
+          </div>
+          <span class="secondary truncate current" title={progress.path}>{progress.path}</span>
+        {:else}
+          <span class="secondary">Starting…</span>
+        {/if}
       </div>
     {/if}
     <footer>
@@ -353,6 +391,20 @@
     border-radius: 2px;
     background: var(--accent);
     animation: slide 1.2s var(--ease) infinite;
+  }
+  .track.determinate span {
+    animation: none;
+    transition: width 200ms var(--ease);
+  }
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    font-size: 12px;
+  }
+  .current {
+    font-size: 11px;
+    font-family: var(--font-mono, ui-monospace, monospace);
   }
   @keyframes slide {
     from {
