@@ -48,10 +48,10 @@ impl ScanCache {
         let mut conn = Connection::open(path)?;
         // The app opens several connections at once; wait for a lock instead of failing.
         conn.busy_timeout(std::time::Duration::from_secs(10))?;
-        conn.execute_batch(
-            "PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = NORMAL;",
-        )?;
+        // Switching to WAL skips the busy timeout and fails while another connection
+        // switches it. WAL is only a speed-up and sticks once set, so ignore that.
+        let _ = conn.execute_batch("PRAGMA journal_mode = WAL;");
+        conn.execute_batch("PRAGMA synchronous = NORMAL;")?;
         // One writer at a time: two connections migrating together left half-built tables.
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         tx.execute_batch("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);")?;
