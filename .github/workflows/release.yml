@@ -37,6 +37,19 @@ jobs:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      # release-please cannot edit Cargo.lock (its TOML updater skips it), so bump our crates there.
+      - name: Sync Cargo.lock on the release PR
+        if: steps.rp.outputs.pr
+        env:
+          BRANCH: ${{ fromJSON(steps.rp.outputs.pr).headBranchName }}
+        run: |
+          git clone --depth 1 --branch "$BRANCH" "https://x-access-token:${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}@github.com/${{ github.repository }}.git" pr
+          cd pr
+          export V=$(jq -r '."."' .release-please-manifest.json)
+          perl -0pi -e 's/(name = "vixist-[a-z]+"\nversion = ")[^"]+/${1}$ENV{V}/g' Cargo.lock
+          git diff --quiet && exit 0
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qam "chore: sync Cargo.lock to $V"
+          git push -q origin "HEAD:$BRANCH"
 
   create-release:
     needs: release-please
