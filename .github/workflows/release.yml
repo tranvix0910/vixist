@@ -41,8 +41,9 @@ jobs:
       - name: Sync Cargo.lock on the release PR
         if: steps.rp.outputs.pr
         env:
-          BRANCH: ${{ fromJSON(steps.rp.outputs.pr).headBranchName }}
+          PR: ${{ steps.rp.outputs.pr }}
         run: |
+          BRANCH=$(jq -r .headBranchName <<<"$PR")
           git clone --depth 1 --branch "$BRANCH" "https://x-access-token:${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}@github.com/${{ github.repository }}.git" pr
           cd pr
           export V=$(jq -r '."."' .release-please-manifest.json)
