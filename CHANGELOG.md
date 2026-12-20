@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/tranvix0910/vixist/compare/v0.2.0...v0.3.0) (2026-12-18)
+
+
+### Features
+
+* **app:** show live clean progress and the number of files removed ([e43abc4](https://github.com/tranvix0910/vixist/commit/e43abc42c75d70354e7ab11eb1de0225fb5eeb30))
+
+
+### Bug fixes
+
+* **core:** count what a partial delete freed and explain directory-not-empty ([cd89ec0](https://github.com/tranvix0910/vixist/commit/cd89ec0476749b10965c8ea10a242d32f54935ed))
+
 ## [0.2.0](https://github.com/tranvix0910/vixist/compare/v0.1.0...v0.2.0) (2026-12-17)
 
 
