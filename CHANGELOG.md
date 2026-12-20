@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/tranvix0910/vixist/compare/v0.3.0...v0.3.1) (2026-12-20)
+
+
+### Bug fixes
+
+* **app:** stop the clean timer when it finishes and center the dialog ([6eabf9a](https://github.com/tranvix0910/vixist/commit/6eabf9a959fcff07d5f1ad69d712919bd0050cab))
+
 ## [0.3.0](https://github.com/tranvix0910/vixist/compare/v0.2.0...v0.3.0) (2026-12-18)
 
 
