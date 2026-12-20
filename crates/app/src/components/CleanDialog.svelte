@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Clean flow as a macOS sheet: plan_clean preview -> choose Trash/Permanent (permanent needs an
+  // Clean flow as a centered modal: plan_clean preview -> choose Trash/Permanent (permanent needs an
   // extra confirm) -> execute_clean -> result summary -> refresh the store.
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
@@ -55,6 +55,8 @@
     const unlisten = await onCleanProgress((p) => (progress = p));
     try {
       report = await executeClean(paths, permanent);
+      // Freeze the time now: refreshing the store below can take seconds.
+      clearInterval(timer);
       elapsed = performance.now() - startedAt;
       await store.removed(report.cleaned);
     } catch (e) {
@@ -90,7 +92,7 @@
             ? ""
             : ", moved to the Trash"}.
         </p>
-        <p class="secondary num">
+        <p class="secondary num summary">
           {report.files ? `${files(report.files)} ${permanent ? "deleted" : "moved"} · ` : ""}{secs(elapsed)}
         </p>
       </div>
@@ -234,19 +236,17 @@
 </dialog>
 
 <style>
-  /* Sheet attached to the top of the window, sliding down. */
+  /* Centered modal. */
   .sheet {
     width: min(560px, calc(100vw - 48px));
-    max-height: calc(100vh - 40px);
-    margin: 0 auto;
-    top: 0;
+    max-height: calc(100vh - 48px);
+    margin: auto;
     padding: 20px;
     border: 0;
-    border-radius: 0 0 var(--r-panel) var(--r-panel);
+    border-radius: var(--r-panel);
     color: var(--fg);
     background: var(--glass-bg-strong);
     box-shadow:
-      inset 0 -0.5px 0 var(--glass-border),
       0 0 0 0.5px var(--glass-border),
       var(--shadow-lg);
     animation: sheet-in var(--t-med) var(--ease);
@@ -258,7 +258,14 @@
   }
   @keyframes sheet-in {
     from {
-      transform: translateY(-100%);
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sheet,
+    .sheet::backdrop {
+      animation: none;
     }
   }
   @keyframes fade {
@@ -296,6 +303,10 @@
   .badge.ok {
     color: var(--success);
     background: color-mix(in srgb, var(--success) 14%, transparent);
+  }
+  .summary {
+    text-align: left;
+    margin-top: 2px;
   }
   .sub {
     font-size: 12px;
