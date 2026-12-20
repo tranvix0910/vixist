@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.2](https://github.com/tranvix0910/vixist/compare/v0.3.1...v0.3.2) (2026-12-20)
+
+
+### Bug fixes
+
+* **core:** do not fail opening the cache while another connection sets WAL ([d9dc80c](https://github.com/tranvix0910/vixist/commit/d9dc80c4cb604f3685cb1a532e412a14974449dc))
+* **core:** migrate the cache schema in one locked transaction ([64333c6](https://github.com/tranvix0910/vixist/commit/64333c6d90b823019dfb3f412e09b0ab5f79f840))
+
 ## [0.3.1](https://github.com/tranvix0910/vixist/compare/v0.3.0...v0.3.1) (2026-12-20)
 
 
