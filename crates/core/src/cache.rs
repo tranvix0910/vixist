@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
 use crate::{Artifact, Error, Result, Scope};
 
@@ -45,18 +45,22 @@ impl ScanCache {
                 source,
             })?;
         }
-        let conn = Connection::open(path)?;
+        let mut conn = Connection::open(path)?;
+        // The app opens several connections at once; wait for a lock instead of failing.
+        conn.busy_timeout(std::time::Duration::from_secs(10))?;
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = NORMAL;
-             CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);",
+             PRAGMA synchronous = NORMAL;",
         )?;
-        let version: Option<i64> = conn
+        // One writer at a time: two connections migrating together left half-built tables.
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);")?;
+        let version: Option<i64> = tx
             .query_row("SELECT version FROM schema_version", [], |r| r.get(0))
             .optional()?;
         if version != Some(SCHEMA_VERSION) {
             // The cache is derived data: rebuilding it is always safe.
-            conn.execute_batch(&format!(
+            tx.execute_batch(&format!(
                 "DROP TABLE IF EXISTS dirs;
                  DROP TABLE IF EXISTS artifacts;
                  CREATE TABLE dirs (path TEXT PRIMARY KEY, mtime INTEGER NOT NULL);
@@ -66,6 +70,7 @@ impl ScanCache {
                  INSERT INTO schema_version (version) VALUES ({SCHEMA_VERSION});"
             ))?;
         }
+        tx.commit()?;
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS operations (
                  id TEXT PRIMARY KEY,
@@ -293,6 +298,39 @@ mod tests {
         assert!(c.known_sizes().unwrap().is_empty());
     }
     use super::*;
+
+    #[test]
+    fn concurrent_opens_migrate_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("cache.db");
+        for round in 0..5 {
+            // Start from an old schema, as after an app upgrade.
+            let c = Connection::open(&db).unwrap();
+            c.execute_batch(
+                "DROP TABLE IF EXISTS schema_version;
+                 CREATE TABLE schema_version (version INTEGER NOT NULL);
+                 INSERT INTO schema_version VALUES (1);",
+            )
+            .unwrap();
+            drop(c);
+            let handles: Vec<_> = (0..8)
+                .map(|_| {
+                    let db = db.clone();
+                    std::thread::spawn(move || ScanCache::open(&db).map(|_| ()))
+                })
+                .collect();
+            for h in handles {
+                h.join()
+                    .unwrap()
+                    .unwrap_or_else(|e| panic!("round {round}: {e}"));
+            }
+            let c = Connection::open(&db).unwrap();
+            let n: i64 = c
+                .query_row("SELECT count(*) FROM artifacts", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(n, 0);
+        }
+    }
     use crate::ArtifactKind;
     use std::time::Duration;
 
