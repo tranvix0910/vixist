@@ -30,11 +30,12 @@ jobs:
           cache-dependency-path: crates/app/package-lock.json
 
       # The Tauri crate expects the built frontend, so build it before any cargo step.
-      - name: Frontend install, check and build
+      - name: Frontend install, check, test and build
         working-directory: crates/app
         run: |
           npm ci
           npm run check
+          npm test
           npm run build
 
       - uses: dtolnay/rust-toolchain@stable
