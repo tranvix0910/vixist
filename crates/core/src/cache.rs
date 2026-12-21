@@ -8,6 +8,9 @@
 //! A third table, `operations`, holds the package operation history of [`crate::job`].
 //! It is user data, so a schema rebuild keeps it.
 //!
+//! `usage_snapshots` and `clean_log` hold the usage history of [`crate::history`], also kept
+//! across a rebuild.
+//!
 //! `global_listing` keeps the last global packages and caches listing, so the app can show it
 //! at launch while a fresh listing runs.
 
@@ -85,6 +88,7 @@ impl ScanCache {
                  json TEXT NOT NULL
              );",
         )?;
+        conn.execute_batch(crate::history::SCHEMA)?;
         Ok(Self {
             path: path.to_path_buf(),
             conn,
@@ -94,6 +98,10 @@ impl ScanCache {
     /// Connection for other core modules (the operation history in [`crate::job`]).
     pub(crate) fn conn(&self) -> &Connection {
         &self.conn
+    }
+
+    pub(crate) fn conn_mut(&mut self) -> &mut Connection {
+        &mut self.conn
     }
 
     pub fn path(&self) -> &Path {

@@ -5,6 +5,7 @@
 pub mod cache;
 pub mod clean;
 mod error;
+pub mod history;
 pub mod job;
 pub mod leftovers;
 mod model;
