@@ -1,30 +1,15 @@
 <script lang="ts">
-  import FolderCode from "@lucide/svelte/icons/folder-code";
-  import HardDrive from "@lucide/svelte/icons/hard-drive";
-  import Package from "@lucide/svelte/icons/package";
   import ScanSearch from "@lucide/svelte/icons/scan-search";
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import { store } from "../lib/store.svelte";
   import { bytes, since, sumBy } from "../lib/format";
-  import { providerStyle } from "../lib/providers";
   import Page from "../components/Page.svelte";
+  import PixelDonut from "../components/PixelDonut.svelte";
+  import PixelHistory from "../components/PixelHistory.svelte";
   import ProviderIcon from "../components/ProviderIcon.svelte";
 
   const total = $derived(store.all.reduce((s, a) => s + a.size, 0));
   const byProvider = $derived(sumBy(store.all, (a) => a.provider));
-  // Stacked bar: top providers plus one "Other" segment so the legend stays readable.
-  const segments = $derived.by(() => {
-    const top = byProvider.slice(0, 7).map(([id, size]) => ({ id, size, ...providerStyle(id) }));
-    const rest = byProvider.slice(7).reduce((s, [, n]) => s + n, 0);
-    return rest ? [...top, { id: "other", size: rest, ...providerStyle("other"), label: "Other" }] : top;
-  });
-  const sizeWhere = (f: (a: (typeof store.all)[number]) => boolean) =>
-    store.all.reduce((s, a) => (f(a) ? s + a.size : s), 0);
-  const cards = $derived([
-    { label: "Global packages", icon: Package, size: sizeWhere((a) => a.scope.type === "global") },
-    { label: "Caches", icon: HardDrive, size: sizeWhere((a) => a.scope.type === "cache") },
-    { label: "Projects", icon: FolderCode, size: sizeWhere((a) => a.scope.type === "project") },
-  ]);
   const safeItems = $derived(store.all.filter((a) => a.safety === "safe"));
   const reclaimBytes = $derived(safeItems.reduce((s, a) => s + a.size, 0));
 
@@ -38,7 +23,6 @@
   }
   const top = $derived([...store.all].sort((a, b) => b.size - a.size).slice(0, 10));
   const neverScanned = $derived(!store.scanning && !store.summary && !store.projects.length);
-  const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0);
 
   function select(path: string) {
     store.selected.has(path) ? store.selected.delete(path) : store.selected.add(path);
@@ -55,10 +39,9 @@
     <div class="hero card" aria-busy="true" aria-label="Loading">
       <div class="skeleton" style="width: 120px; height: 12px"></div>
       <div class="skeleton" style="width: 220px; height: 34px; margin-top: 10px"></div>
-      <div class="skeleton" style="height: 10px; margin-top: 22px; border-radius: 5px"></div>
     </div>
-    <div class="grid">
-      {#each { length: 4 } as _}<div class="stat card"><div class="skeleton" style="height: 44px"></div></div>{/each}
+    <div class="panels">
+      {#each { length: 2 } as _}<div class="card skel"><div class="skeleton" style="height: 220px"></div></div>{/each}
     </div>
   {:else}
     <section class="hero card" aria-labelledby="total-label">
@@ -74,68 +57,47 @@
               : ""}
           </p>
         </div>
-        {#if store.scanning}
-          <div class="ring" role="status" aria-live="polite">
-            <svg viewBox="0 0 36 36" width="44" height="44" aria-hidden="true">
-              <circle cx="18" cy="18" r="15" class="track" />
-              <circle cx="18" cy="18" r="15" class="arc" />
-            </svg>
-            <span class="muted num">
-              Scanning {(store.progress?.dirs_seen ?? 0).toLocaleString()} folders
-            </span>
-          </div>
-        {:else if neverScanned}
-          <div class="cta">
-            <p class="muted">Scan your projects to find node_modules, target, .venv and more.</p>
-            <button class="primary large" onclick={() => store.scan()}>
-              <ScanSearch size={18} /> Scan now
+        <div class="side">
+          {#if store.scanning}
+            <div class="ring" role="status" aria-live="polite">
+              <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
+                <circle cx="18" cy="18" r="15" class="track" />
+                <circle cx="18" cy="18" r="15" class="arc" />
+              </svg>
+              <span class="muted num">
+                Scanning {(store.progress?.dirs_seen ?? 0).toLocaleString()} folders
+              </span>
+            </div>
+          {:else if neverScanned}
+            <div class="cta">
+              <p class="muted">Scan your projects to find node_modules, target, .venv and more.</p>
+              <button class="primary large" onclick={() => store.scan()}>
+                <ScanSearch size={18} /> Scan now
+              </button>
+            </div>
+          {/if}
+          {#if safeItems.length}
+            <button
+              type="button"
+              class="reclaim"
+              onclick={reclaim}
+              aria-label="Reclaimable {bytes(reclaimBytes)}: select {safeItems.length} safe items and review the clean"
+            >
+              <span class="reclaim-icon"><Sparkles size={16} /></span>
+              <span class="reclaim-text">
+                <span class="eyebrow">Reclaimable</span>
+                <strong class="num">{bytes(reclaimBytes)}</strong>
+              </span>
+              <span class="reclaim-action">Clean {safeItems.length.toLocaleString()} safe items…</span>
             </button>
-          </div>
-        {/if}
-      </div>
-
-      {#if total}
-        <div class="stack" role="img" aria-label="Size by provider">
-          {#each segments as s (s.id)}
-            <span style:flex-grow={s.size} style:background={s.color} title="{s.label}: {bytes(s.size)}"></span>
-          {/each}
+          {/if}
         </div>
-        <ul class="legend">
-          {#each segments as s (s.id)}
-            <li>
-              <span class="dot" style:background={s.color}></span>
-              {s.label}
-              <span class="muted num">{bytes(s.size)}</span>
-            </li>
-          {/each}
-        </ul>
-      {/if}
+      </div>
     </section>
 
-    <div class="grid">
-      {#each cards as c}
-        {@const Icon = c.icon}
-        <div class="stat card">
-          <span class="stat-icon"><Icon size={16} /></span>
-          <h2 class="eyebrow">{c.label}</h2>
-          <strong class="num">{bytes(c.size)}</strong>
-          <span class="secondary num">{pct(c.size)}% of total</span>
-        </div>
-      {/each}
-      <button
-        type="button"
-        class="stat card reclaim"
-        disabled={!safeItems.length}
-        onclick={reclaim}
-        aria-label="Reclaimable {bytes(reclaimBytes)}: select {safeItems.length} safe items and review the clean"
-      >
-        <span class="stat-icon"><Sparkles size={16} /></span>
-        <h2 class="eyebrow">Reclaimable</h2>
-        <strong class="num">{bytes(reclaimBytes)}</strong>
-        <span class="secondary">
-          {safeItems.length ? `Clean ${safeItems.length.toLocaleString()} safe items…` : "Nothing safe to delete"}
-        </span>
-      </button>
+    <div class="panels">
+      <PixelHistory />
+      <PixelDonut />
     </div>
 
     {#if top.length}
@@ -222,110 +184,79 @@
     stroke-linecap: round;
     stroke-dasharray: 28 100;
   }
-  .stack {
-    display: flex;
-    gap: 2px;
-    height: 12px;
-    margin-top: 18px;
-    border-radius: 6px;
-    overflow: hidden;
-  }
-  .stack span {
-    min-width: 3px;
-    flex-basis: 0;
-  }
-  .legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 16px;
-    margin: 12px 0 0;
-    padding: 0;
-    list-style: none;
-  }
-  .legend li {
+  .side {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 16px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
-  .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-  }
-
-  .grid {
+  .panels {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
     gap: 12px;
     margin: 12px 0;
     flex: none;
   }
-  .stat {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 14px 16px;
+  /* The sidebar takes 220 px; below ~1100 px of window the panels get too narrow side by side. */
+  @media (max-width: 1100px) {
+    .panels {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
-  .stat strong {
-    font-size: 20px;
-    font-weight: 600;
-  }
-  .stat .num {
-    text-align: left;
-  }
-  .stat-icon {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 8px;
-    color: var(--fg-secondary);
-    background: var(--bg-hover);
+  .skel {
+    padding: 16px;
+    border-radius: var(--r-panel);
   }
   .reclaim {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px 10px 10px;
     font: inherit;
     color: inherit;
     text-align: left;
-    align-items: stretch;
-    justify-content: flex-start;
-    width: 100%;
-    height: 100%;
-    min-width: 0;
-    margin: 0;
-    background: var(--bg-card);
-    appearance: none;
+    border-radius: var(--r-card);
+    background: var(--accent-softer);
+    box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--accent) 35%, transparent);
     cursor: pointer;
-    border: none;
     transition:
-      box-shadow 150ms ease-out,
-      background-color 150ms ease-out;
+      box-shadow var(--t-fast) ease-out,
+      background-color var(--t-fast) ease-out;
   }
-  .reclaim:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent-softer) 100%, var(--bg-card));
-    box-shadow:
-      0 0 0 1px var(--accent-fill),
-      var(--shadow-sm);
+  .reclaim:hover {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent-fill);
   }
   .reclaim:focus-visible {
     outline: 2px solid var(--accent-fill);
     outline-offset: 2px;
   }
-  .reclaim:disabled {
-    cursor: default;
-  }
-  .reclaim:not(:disabled) .secondary {
-    color: var(--accent-text);
-  }
-  .reclaim strong {
-    color: var(--accent-text);
-  }
-  .reclaim .stat-icon {
+  .reclaim-icon {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
     color: var(--accent-text);
     background: var(--accent-soft);
+  }
+  .reclaim-text {
+    display: flex;
+    flex-direction: column;
+  }
+  .reclaim-text strong {
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.15;
+    text-align: left;
+    color: var(--accent-text);
+  }
+  .reclaim-action {
+    padding-left: 12px;
+    border-left: 0.5px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    color: var(--accent-text);
+    font-weight: 500;
   }
 
   .top {
