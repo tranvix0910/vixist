@@ -90,7 +90,7 @@ Plan: [docs/plans/usage-history.md](docs/plans/usage-history.md)
 - [x] [#62](https://github.com/tranvix0910/vixist/issues/62) Record usage snapshots from the app and the CLI
 - [x] [#63](https://github.com/tranvix0910/vixist/issues/63) Frontend history data and mock
 - [x] [#64](https://github.com/tranvix0910/vixist/issues/64) Pixel renderer for charts
-- [ ] [#65](https://github.com/tranvix0910/vixist/issues/65) PixelHistory chart on the Overview
+- [x] [#65](https://github.com/tranvix0910/vixist/issues/65) PixelHistory chart on the Overview
 - [ ] [#66](https://github.com/tranvix0910/vixist/issues/66) PixelDonut of space by tool
 - [ ] [#67](https://github.com/tranvix0910/vixist/issues/67) Overview layout with the history panels
 - [ ] [#68](https://github.com/tranvix0910/vixist/issues/68) Polish and verify the usage history

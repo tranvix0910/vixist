@@ -72,7 +72,7 @@ export interface Part {
 }
 
 /**
- * Paint a column of stacked `parts` from the baseline up (or down when `down`), across `span`
+ * Paint a column of stacked `parts` from `g.base` up (or down when `down`), across `span`
  * grid columns starting at `col`. Density runs over the whole stack so it reads as one mark;
  * one empty row separates parts. `focus` draws it full and bright (the hovered column).
  */
@@ -82,7 +82,7 @@ export function column(
   col: number,
   span: number,
   parts: Part[],
-  opts: { down?: boolean; focus?: boolean; offset?: number } = {},
+  opts: { down?: boolean; focus?: boolean } = {},
 ) {
   const total = parts.reduce((s, p) => s + p.rows, 0);
   let row = 0;
@@ -94,9 +94,7 @@ export function column(
         if (!lit(c, at, d)) continue;
         ctx.globalAlpha = opts.focus ? 1 : shade(d);
         ctx.fillStyle = p.color;
-        const y = opts.down
-          ? g.base + ((opts.offset ?? 0) + at) * g.pitch
-          : g.base - ((opts.offset ?? 0) + at + 1) * g.pitch + (g.pitch - g.cell);
+        const y = opts.down ? g.base + at * g.pitch + (g.pitch - g.cell) : g.base - (at + 1) * g.pitch + (g.pitch - g.cell);
         ctx.fillRect(g.left + c * g.pitch, y, g.cell, g.cell);
       }
     }
