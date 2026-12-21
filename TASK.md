@@ -81,3 +81,16 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 
 - [x] [#54](https://github.com/tranvix0910/vixist/issues/54) Safety rating for every artifact
 - [x] [#55](https://github.com/tranvix0910/vixist/issues/55) Safety filter, minimum size and grouped list
+
+## M8: Usage history
+
+Plan: [docs/plans/usage-history.md](docs/plans/usage-history.md)
+
+- [ ] [#61](https://github.com/tranvix0910/vixist/issues/61) History tables and queries in core
+- [ ] [#62](https://github.com/tranvix0910/vixist/issues/62) Record usage snapshots from the app and the CLI
+- [ ] [#63](https://github.com/tranvix0910/vixist/issues/63) Frontend history data and mock
+- [ ] [#64](https://github.com/tranvix0910/vixist/issues/64) Pixel renderer for charts
+- [ ] [#65](https://github.com/tranvix0910/vixist/issues/65) PixelHistory chart on the Overview
+- [ ] [#66](https://github.com/tranvix0910/vixist/issues/66) PixelDonut of space by tool
+- [ ] [#67](https://github.com/tranvix0910/vixist/issues/67) Overview layout with the history panels
+- [ ] [#68](https://github.com/tranvix0910/vixist/issues/68) Polish and verify the usage history

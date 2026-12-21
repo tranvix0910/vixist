@@ -109,7 +109,7 @@ Rules:
 
 ## Steps
 
-Each step is one GitHub issue and one commit, as in TASK.md.
+Each step is one GitHub issue and one commit, as in TASK.md: #1 is [#61](https://github.com/tranvix0910/vixist/issues/61), and so on to #8, [#68](https://github.com/tranvix0910/vixist/issues/68).
 
 ### #1 Core: history tables and queries
 
