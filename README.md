@@ -1,33 +1,90 @@
 <p align="center">
-  <img src="assets/brand/icon.svg" alt="Vixist icon" width="128" height="128">
+  <img src="assets/brand/icon.svg" alt="Vixist icon" width="112" height="112">
 </p>
 
 <h1 align="center">Vixist</h1>
 
-<p align="center"><em>See what exists on your disk.</em></p>
+<p align="center">
+  <strong>See what your dev tools leave on disk, and clean it safely.</strong><br>
+  A desktop app and CLI for macOS and Windows, built with Rust and Tauri 2.
+</p>
 
-Vixist is a desktop app for macOS and Windows that shows the packages installed on your machine and how much disk space they take: global packages, package manager caches, and project artifacts (`node_modules`, `.terraform`, `target/`, ...). It lets you clean them up safely.
+<p align="center">
+  <a href="https://github.com/tranvix0910/vixist/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/tranvix0910/vixist?color=c2410c"></a>
+  <a href="https://github.com/tranvix0910/vixist/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/tranvix0910/vixist/ci.yml?branch=main&label=CI"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-555">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/tranvix0910/vixist?color=555"></a>
+</p>
 
-Built with Rust and Tauri 2.
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#cli">CLI</a> ·
+  <a href="#supported-tools">Supported tools</a> ·
+  <a href="docs/USAGE.md">Usage guide</a>
+</p>
 
-**Status:** early development (pre-1.0). The workspace, CLI skeleton, desktop shell and release pipeline exist; scanning and cleaning are being built. See [TASK.md](TASK.md) for progress.
+<p align="center">
+  <img src="assets/screenshots/overview.png" alt="Vixist overview: total disk usage by tool, reclaimable space and the largest items" width="900">
+</p>
+
+Every `npm install`, `cargo build` and `terraform init` leaves something behind: `node_modules`, `target/`, `.venv`, `.terraform`, plus caches that grow for years. Vixist finds all of it, shows the real size of each item, tells you what is safe to remove, and moves it to the Trash or Recycle Bin.
 
 ## Features
 
-- **Project artifacts**: finds `node_modules`, `.venv`, `.terraform`, Rust `target/`, `__pycache__` and more under the folders you choose.
-- **Global packages and caches**: npm, pnpm, yarn, bun, Cargo and rustup, pip and uv, Terraform, Go, Maven and Gradle, Docker, plus Homebrew and Xcode on macOS, winget, scoop and Chocolatey on Windows.
-- **Real sizes**: on-disk size with hardlinks counted once. Symlinks and junctions are never followed.
-- **Stale projects**: flags projects you have not touched in a while (90 days by default).
-- **Safe cleaning**: dry-run first, moves to Trash / Recycle Bin by default, and only removes paths Vixist detected itself.
-- **Desktop app and CLI**: the Tauri app and the `vx` command share the same core.
+### Projects and caches in one place
 
-## Screenshots
+Vixist scans the folders you choose for project artifacts and reads the global folders and caches of each package manager. Sizes are real on-disk sizes, with hardlinks counted once. Symlinks and junctions are never followed, and a scan stays on one disk, so network mounts are skipped.
 
-_Coming soon._
+<p align="center">
+  <img src="assets/screenshots/projects.png" alt="Projects view: node_modules, target and .venv folders with size, last use and a safety rating" width="900">
+</p>
 
-<!-- Add screenshots to assets/screenshots/ and reference them here, e.g.
-![Overview](assets/screenshots/overview.png)
--->
+### Every item has a safety rating
+
+| Rating | Meaning |
+| --- | --- |
+| **Safe** | A cache or build output that the tool rebuilds on its own. |
+| **Review** | Slow to restore or possibly in use, such as a pnpm store or an installed toolchain. |
+| **Keep** | Holds data you cannot get back, such as Docker volumes or folders inside backups. Vixist refuses to clean it. |
+
+Projects you have not touched for 90 days (configurable) are also marked **Stale**. Filters show only one rating, only stale items or only one tool.
+
+<p align="center">
+  <img src="assets/screenshots/caches.png" alt="Global and caches view: caches from pnpm, Docker, uv, Homebrew, npm, Cargo and more, each with a safety rating" width="900">
+</p>
+
+### Clean in one click
+
+Click **Reclaimable** to select every Safe item, then confirm. Before anything is removed, Vixist lists exactly what will go. While it runs, you see the current item, the number of files removed and the space freed.
+
+- Items go to the Trash or Recycle Bin by default. Permanent delete is a separate mode with its own confirmation.
+- Vixist only removes paths it found itself, and never items rated Keep.
+- When a tool has its own clean command (`npm cache clean`, `brew cleanup`, `uv cache clean`, ...), Vixist runs it first.
+
+<p align="center">
+  <img src="assets/screenshots/clean.png" alt="Clean dialog listing the selected items, the space to free and the delete mode" width="900">
+</p>
+
+### See where the space goes
+
+The treemap groups every item by tool. Caches and stale projects are drawn brighter. Click a group to zoom in.
+
+<p align="center">
+  <img src="assets/screenshots/treemap.png" alt="Treemap of disk usage grouped by Python, pnpm, Cargo, npm, Terraform, Docker and Homebrew" width="900">
+</p>
+
+### Manage global packages
+
+The Packages view lists global packages from npm, pnpm, yarn, bun, Cargo, uv, pipx, Homebrew, winget, scoop and Chocolatey. You can see which ones have updates, upgrade or uninstall them, and search for new ones. Vixist runs each manager's own CLI and streams its output.
+
+<p align="center">
+  <img src="assets/screenshots/packages.png" alt="Packages view: installed npm global packages with their current and latest version" width="900">
+</p>
+
+### Fast rescans
+
+Results are cached in a local SQLite database. A rescan skips folders that have not changed, so it takes seconds instead of minutes, and the last results are there as soon as you reopen the app.
 
 ## Install
 
@@ -60,18 +117,59 @@ The `vx` CLI for Windows is `vx-<tag>-x86_64-pc-windows-msvc.zip` on the same pa
 
 ### Updates
 
-The app checks for updates at startup and installs them itself. Homebrew users can also run `brew upgrade`. To build from source, see [CONTRIBUTING.md](CONTRIBUTING.md).
+The app checks for updates at startup and installs them itself. Homebrew users can also run `brew upgrade`.
 
 ## CLI
 
+The `vx` command uses the same core as the app.
+
 ```bash
-vx scan ~/Projects                       # find project artifacts
-vx list --provider npm                   # global packages and caches
+vx scan ~/Projects                          # find project artifacts
+vx list --global                            # global packages and caches
 vx clean ~/Projects/old/node_modules --dry-run
-vx clean ~/Projects/old/node_modules     # moves to Trash
+vx clean ~/Projects/old/node_modules        # moves to Trash
 ```
 
-Add `--json` to `scan` and `list` for machine-readable output. Full guide: [docs/USAGE.md](docs/USAGE.md).
+Package management:
+
+```bash
+vx outdated                                 # packages with a newer version
+vx upgrade --all
+vx install npm:typescript@5.4
+vx uninstall brew:wget
+vx search npm eslint
+```
+
+Add `--json` to `scan` and `list` for machine-readable output. Run `vx help <command>` for every option, or read the [usage guide](docs/USAGE.md).
+
+## Supported tools
+
+| Ecosystem | Project artifacts | Global packages and caches |
+| --- | --- | --- |
+| JavaScript | `node_modules` | npm, pnpm, yarn, bun |
+| Python | `.venv`, `__pycache__` | pip, uv, pipx |
+| Rust | `target/` | Cargo registry, rustup toolchains |
+| Terraform | `.terraform` | plugin cache |
+| Java | Maven and Gradle build output | `~/.m2`, Gradle caches |
+| Go | | module and build cache |
+| Docker | | images, build cache, volumes |
+| macOS | | Homebrew, Xcode DerivedData, simulators, device support |
+| Windows | | winget, scoop, Chocolatey |
+
+Each ecosystem is a provider. To add one, see [Adding a provider](docs/ADDING_A_PROVIDER.md).
+
+## Build from source
+
+You need Rust (stable) and Node.js 22.
+
+```bash
+git clone https://github.com/tranvix0910/vixist.git
+cd vixist
+cargo test --workspace
+cd crates/app && npm install && npm run tauri dev
+```
+
+Layout, conventions and release steps are in [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Documentation
 
@@ -85,4 +183,4 @@ Add `--json` to `scan` and `list` for machine-readable output. Full guide: [docs
 
 [MIT](LICENSE)
 
-Provider logos come from [Simple Icons](https://simpleicons.org) (CC0-1.0). npm, Terraform, Docker, Homebrew and the other names and logos are trademarks of their owners and are shown only to identify each tool.
+Provider logos come from [Simple Icons](https://simpleicons.org) (CC0-1.0). npm, Terraform, Docker, Homebrew and the other names and logos are trademarks of their owners and are shown only to identify each tool. Screenshots use sample data.
