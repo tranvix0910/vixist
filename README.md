@@ -66,6 +66,16 @@ Click **Reclaimable** to select every Safe item, then confirm. Before anything i
   <img src="assets/screenshots/clean.png" alt="Clean dialog listing the selected items, the space to free and the delete mode" width="900">
 </p>
 
+### Track usage over time
+
+The Overview keeps an hourly history of how much space your tools use. **Usage** shows the total over 7 days, 30 days, 90 days or a year, split into projects, caches and global packages. **Change** shows how much each period grew or shrank. Green marks under the axis show each clean and how much it freed. Next to it, a ring shows which tools take the space, and clicking a tool opens its items.
+
+<p align="center">
+  <img src="assets/screenshots/history.png" alt="Pixel chart of disk usage over 90 days next to a pixel ring of space by tool" width="900">
+</p>
+
+History starts with the first scan after you install or update Vixist.
+
 ### See where the space goes
 
 The treemap groups every item by tool. Caches and stale projects are drawn brighter. Click a group to zoom in.

@@ -150,6 +150,8 @@
     const zg: Grid = { ...g, base: zero };
     for (let i = 0; i < shown; i++) {
       const [c, span] = bucketCols(g, i, n);
+      // More buckets than columns: draw only the last bucket of each column, or dithers stack up.
+      if (i + 1 < n && bucketCols(g, i + 1, n)[0] === c && i + 1 !== hover) continue;
       const focus = i === hover;
       if (mode === "usage") {
         const t = buckets[i].totals;

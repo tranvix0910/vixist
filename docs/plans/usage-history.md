@@ -1,6 +1,6 @@
 # Plan: disk usage history on the Overview
 
-Status: planned, not started. Feature #4 from the feature list ("Biểu đồ lịch sử dung lượng").
+Status: done in M8 (#61 to #68). Feature #4 from the feature list ("Biểu đồ lịch sử dung lượng").
 
 ## Goal
 
