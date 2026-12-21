@@ -5,6 +5,7 @@
 import type {
   Artifact,
   ArtifactKind,
+  CleanEvent,
   CleanPlan,
   CleanReport,
   InstalledPackage,
@@ -16,6 +17,9 @@ import type {
   Outdated,
   SearchHit,
   Settings,
+  UsageHistory,
+  UsageRange,
+  UsageTotals,
 } from "./api";
 
 type Handler = (e: { payload: unknown }) => void;
@@ -217,8 +221,11 @@ export async function invoke(cmd: string, args: Record<string, unknown> = {}): P
       found = found.filter((a) => !gone.has(a.path));
       cached = cached.filter((a) => !gone.has(a.path));
       const freed = p.items.filter((a) => gone.has(a.path)).reduce((s, a) => s + a.size, 0);
+      liveCleans.push({ at: Math.floor(Date.now() / 1000), items: cleaned.length, files, freed_bytes: freed, permanent: args.permanent as boolean });
       return { cleaned, failed, freed_bytes: freed, files, dry_run: false } satisfies CleanReport;
     }
+    case "usage_history":
+      return usage(args.range as UsageRange);
     case "get_settings":
       return structuredClone(settings);
     case "save_settings":
@@ -448,4 +455,69 @@ function cancel(id: string): boolean {
   if (!job) return false;
   finish(job, "cancelled", null, "cancelled by user");
   return true;
+}
+
+// ---------- Usage history ----------
+// A deterministic year shaped like the real retention: hourly points for 14 days, one a day
+// before that. Values are relative and scaled so the newest point equals today's mock totals.
+// `?history=0` gives no history, `?history=new` only a few hours (the empty state).
+
+const HOUR = 3600;
+const liveCleans: CleanEvent[] = [];
+const pastCleans: { at: number; items: number; files: number; share: number }[] = [];
+const usagePoints: [number, UsageTotals][] = (() => {
+  const mode = params.get("history");
+  if (mode === "0") return [];
+  let r = 11;
+  const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+  const pts: [number, UsageTotals][] = [];
+  let [p, c, g] = [0.55, 0.5, 0.92];
+  const from = mode === "new" ? now - 3 * HOUR : now - 366 * DAY;
+  for (let t = from; t <= now; t += t < now - 14 * DAY ? DAY : HOUR) {
+    const daily = t < now - 14 * DAY;
+    const k = daily ? 1 : 1 / 24;
+    p += 0.0016 * k + (rnd() - 0.5) * 0.008 * Math.sqrt(k) + (rnd() < 0.04 * k ? 0.02 : 0);
+    c += 0.0006 * k + (rnd() - 0.5) * 0.004 * Math.sqrt(k);
+    if (rnd() < 0.01 * k) g += 0.03;
+    if (rnd() < 0.03 * k) {
+      const before = p + c;
+      p *= 0.88;
+      c *= 0.6;
+      pastCleans.push({ at: t, items: 40 + Math.floor(rnd() * 900), files: Math.floor(rnd() * 4e6), share: before - p - c });
+    }
+    pts.push([t, { project: p, cache: c, global: g }]);
+  }
+  return pts;
+})();
+
+function currentTotals(): UsageTotals {
+  const t = { project: 0, cache: 0, global: 0 };
+  for (const a of [...globals, ...found]) t[a.scope.type] += a.size;
+  return t;
+}
+
+function usage(range: UsageRange): UsageHistory {
+  const [len, step] = ({ "7d": [7 * DAY, HOUR], "30d": [30 * DAY, 4 * HOUR], "90d": [90 * DAY, 12 * HOUR], "1y": [366 * DAY, 2 * DAY] } as const)[range];
+  const end = (Math.floor(now / step) + 1) * step;
+  const start = end - len;
+  const target = currentTotals();
+  const last = usagePoints.at(-1)?.[1];
+  const scale = (k: keyof UsageTotals) => (last?.[k] ? target[k] / last[k] : 0);
+  const pts = usagePoints.map(([t, v]): [number, UsageTotals] => [
+    t,
+    { project: Math.round(v.project * scale("project")), cache: Math.round(v.cache * scale("cache")), global: Math.round(v.global * scale("global")) },
+  ]);
+  if (pts.length) pts[pts.length - 1][1] = target;
+  const buckets = [];
+  let i = -1;
+  for (let b = start; b < end; b += step) {
+    while (i + 1 < pts.length && pts[i + 1][0] < b + step) i++;
+    buckets.push({ start: b, totals: i >= 0 ? pts[i][1] : null, measured: i >= 0 && pts[i][0] >= b });
+  }
+  const unit = (target.project + target.cache) / ((last?.project ?? 1) + (last?.cache ?? 1));
+  const cleans = [
+    ...pastCleans.map(({ share, ...c }) => ({ ...c, freed_bytes: Math.round(share * unit), permanent: false })),
+    ...liveCleans,
+  ].filter((c) => c.at >= start && c.at < end);
+  return { range, step, buckets, cleans };
 }

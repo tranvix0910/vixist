@@ -2,7 +2,18 @@
 
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import * as api from "./api";
-import type { Artifact, ManagerInfo, Operation, OpLine, OpRecord, ScanProgress, ScanSummary, Settings } from "./api";
+import type {
+  Artifact,
+  ManagerInfo,
+  Operation,
+  OpLine,
+  OpRecord,
+  ScanProgress,
+  ScanSummary,
+  Settings,
+  UsageHistory,
+  UsageRange,
+} from "./api";
 
 export const views = ["Overview", "Projects", "Global & caches", "Packages", "Treemap", "Settings"] as const;
 export type View = (typeof views)[number];
@@ -34,6 +45,9 @@ class Store {
   loadingGlobal = $state(false);
   /** When the shown global list was listed (unix seconds); null until one is known. */
   globalAt = $state<number | null>(null);
+  /** Disk usage history for the Overview chart; null until loaded. */
+  usage = $state.raw<UsageHistory | null>(null);
+  usageRange = $state<UsageRange>("30d");
 
   /** Package managers from list_managers; null until loaded. */
   managers = $state.raw<ManagerInfo[] | null>(null);
@@ -71,6 +85,8 @@ class Store {
         this.#flush();
         this.summary = s;
         this.scanning = false;
+        // The backend stored a snapshot before scan://done.
+        void this.loadUsage();
       }),
       api.onOpStarted((id) => {
         const j = this.jobs.get(id);
@@ -103,6 +119,7 @@ class Store {
       }),
     ]);
     this.loading = false;
+    void this.loadUsage();
     await global;
   }
 
@@ -116,6 +133,17 @@ class Store {
     } finally {
       this.loadingGlobal = false;
     }
+    // list_global stored a snapshot; a clean is always followed by this reload too.
+    await this.loadUsage();
+  }
+
+  async loadUsage(range = this.usageRange) {
+    this.usageRange = range;
+    await this.#try(async () => {
+      const h = await api.usageHistory(range);
+      // A slower request for an older range must not replace the one the user picked last.
+      if (h.range === this.usageRange) this.usage = h;
+    });
   }
 
   async scan() {

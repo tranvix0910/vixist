@@ -108,6 +108,41 @@ export interface Settings {
   theme: Theme;
 }
 
+export type UsageRange = "7d" | "30d" | "90d" | "1y";
+
+/** Bytes per scope at one point in time. */
+export interface UsageTotals {
+  project: number;
+  cache: number;
+  global: number;
+}
+
+/** One chart column. */
+export interface UsageBucket {
+  /** Unix seconds. */
+  start: number;
+  /** Last known totals at the end of the bucket; null before the first snapshot. */
+  totals: UsageTotals | null;
+  /** False when no snapshot fell in this bucket and `totals` is carried forward. */
+  measured: boolean;
+}
+
+export interface CleanEvent {
+  at: number;
+  items: number;
+  files: number;
+  freed_bytes: number;
+  permanent: boolean;
+}
+
+export interface UsageHistory {
+  range: UsageRange;
+  /** Bucket size in seconds. */
+  step: number;
+  buckets: UsageBucket[];
+  cleans: CleanEvent[];
+}
+
 export const EVENTS = {
   found: "scan://found",
   progress: "scan://progress",
@@ -126,6 +161,7 @@ export const planClean = (paths: string[], permanent: boolean) =>
   invoke<CleanPlan>("plan_clean", { paths, permanent });
 export const executeClean = (paths: string[], permanent: boolean) =>
   invoke<CleanReport>("execute_clean", { paths, permanent });
+export const usageHistory = (range: UsageRange) => invoke<UsageHistory>("usage_history", { range });
 export const getSettings = () => invoke<Settings>("get_settings");
 export const saveSettings = (settings: Settings) => invoke<void>("save_settings", { settings });
 export const checkFullDiskAccess = () => invoke<boolean>("check_full_disk_access");
