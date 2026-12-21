@@ -8,6 +8,7 @@ use anyhow::{bail, Context};
 use clap::{Parser, Subcommand};
 use vixist_core::cache::ScanCache;
 use vixist_core::clean::{self, CleanOpts};
+use vixist_core::history;
 use vixist_core::job::{self, JobEvent, JobRunner, OpRecord, Outcome};
 use vixist_core::scan::{self, ScanEvent, ScanOpts, ScanSummary};
 use vixist_core::settings::Settings;
@@ -297,7 +298,7 @@ fn main() -> anyhow::Result<()> {
                 report.files,
                 human_size(report.freed_bytes)
             );
-            forget_cleaned(&report.cleaned);
+            forget_cleaned(&report, permanent);
             if !report.failed.is_empty() {
                 bail!("{} items could not be cleaned", report.failed.len());
             }
@@ -658,20 +659,29 @@ fn load_cache(protected: &[String]) -> anyhow::Result<Vec<Artifact>> {
 fn save_cache(roots: &[PathBuf], arts: &[Artifact]) {
     let res = ScanCache::default_path()
         .ok_or_else(|| anyhow::anyhow!("no data directory"))
-        .and_then(|p| Ok(ScanCache::open(&p)?.store(roots, arts)?));
+        .and_then(|p| {
+            let mut c = ScanCache::open(&p)?;
+            c.store(roots, arts)?;
+            Ok(c.record_snapshot(history::now())?)
+        });
     if let Err(e) = res {
         eprintln!("warning: could not save scan cache: {e:#}");
     }
 }
 
-/// Drop cleaned paths from the scan cache.
-fn forget_cleaned(paths: &[PathBuf]) {
+/// Drop cleaned paths from the scan cache and add the clean to the usage history.
+fn forget_cleaned(report: &clean::CleanReport, permanent: bool) {
     let res = ScanCache::default_path()
         .ok_or_else(|| anyhow::anyhow!("no data directory"))
         .and_then(|p| {
             let mut c = ScanCache::open(&p)?;
-            paths.iter().try_for_each(|p| c.invalidate(p))?;
-            Ok(())
+            report.cleaned.iter().try_for_each(|p| c.invalidate(p))?;
+            c.record_clean(&history::CleanEvent::from_report(
+                report,
+                permanent,
+                history::now(),
+            ))?;
+            Ok(c.record_snapshot(history::now())?)
         });
     if let Err(e) = res {
         eprintln!("warning: could not update scan cache: {e:#}");

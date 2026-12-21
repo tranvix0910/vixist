@@ -12,6 +12,7 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter};
 use vixist_core::cache::ScanCache;
 use vixist_core::clean::{self, CleanOpts, CleanPlan, CleanReport};
+use vixist_core::history;
 use vixist_core::scan::{self, ScanEvent, ScanOpts};
 use vixist_core::settings::Settings;
 use vixist_core::{safety, stale, Artifact};
@@ -151,7 +152,24 @@ pub fn execute_clean(
     for path in &report.cleaned {
         cache.invalidate(path).map_err(err)?;
     }
+    // History is a nice-to-have: never fail a finished clean over it.
+    let now = history::now();
+    let logged = cache
+        .record_clean(&history::CleanEvent::from_report(&report, permanent, now))
+        .and_then(|()| cache.record_snapshot(now));
+    if let Err(e) = logged {
+        eprintln!("vixist: could not save usage history: {e}");
+    }
     Ok(report)
+}
+
+/// Disk usage over `range`, for the Overview chart.
+#[tauri::command(async)]
+pub fn usage_history(range: history::Range) -> CmdResult<history::History> {
+    let p = ScanCache::default_path().ok_or("no data directory")?;
+    ScanCache::open(&p)
+        .and_then(|c| c.usage_history(range, history::now()))
+        .map_err(err)
 }
 
 #[tauri::command]
@@ -228,7 +246,10 @@ fn cached_sizes() -> std::collections::HashMap<PathBuf, (u64, std::time::SystemT
 fn store_cache(roots: &[PathBuf], arts: &[Artifact]) -> CmdResult<()> {
     let p = ScanCache::default_path().ok_or("no data directory")?;
     ScanCache::open(&p)
-        .and_then(|mut c| c.store(roots, arts))
+        .and_then(|mut c| {
+            c.store(roots, arts)?;
+            c.record_snapshot(history::now())
+        })
         .map_err(err)
 }
 
@@ -261,7 +282,11 @@ fn set_global(arts: Vec<Artifact>) {
     let stored = ScanCache::default_path()
         .ok_or_else(|| "no data directory".to_string())
         .and_then(|p| ScanCache::open(&p).map_err(err))
-        .and_then(|mut c| c.store_global(&arts).map_err(err));
+        .and_then(|mut c| {
+            c.store_global(&arts)
+                .and_then(|()| c.record_snapshot(history::now()))
+                .map_err(err)
+        });
     if let Err(e) = stored {
         eprintln!("vixist: could not save global listing: {e}");
     }

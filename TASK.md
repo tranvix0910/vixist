@@ -87,7 +87,7 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 Plan: [docs/plans/usage-history.md](docs/plans/usage-history.md)
 
 - [x] [#61](https://github.com/tranvix0910/vixist/issues/61) History tables and queries in core
-- [ ] [#62](https://github.com/tranvix0910/vixist/issues/62) Record usage snapshots from the app and the CLI
+- [x] [#62](https://github.com/tranvix0910/vixist/issues/62) Record usage snapshots from the app and the CLI
 - [ ] [#63](https://github.com/tranvix0910/vixist/issues/63) Frontend history data and mock
 - [ ] [#64](https://github.com/tranvix0910/vixist/issues/64) Pixel renderer for charts
 - [ ] [#65](https://github.com/tranvix0910/vixist/issues/65) PixelHistory chart on the Overview

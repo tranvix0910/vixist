@@ -48,6 +48,7 @@ pub fn run() {
             commands::get_cached_global,
             commands::plan_clean,
             commands::execute_clean,
+            commands::usage_history,
             commands::get_settings,
             commands::save_settings,
             commands::check_full_disk_access,

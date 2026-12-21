@@ -93,6 +93,18 @@ pub struct CleanEvent {
     pub permanent: bool,
 }
 
+impl CleanEvent {
+    pub fn from_report(r: &crate::clean::CleanReport, permanent: bool, at: u64) -> Self {
+        Self {
+            at,
+            items: r.cleaned.len() as u64,
+            files: r.files,
+            freed_bytes: r.freed_bytes,
+            permanent,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct History {
     pub range: Range,
@@ -126,7 +138,16 @@ impl ScanCache {
             e.1 += 1;
         }
         if sums.is_empty() {
-            return Ok(());
+            let any: bool = self.conn().query_row(
+                "SELECT EXISTS (SELECT 1 FROM usage_snapshots)",
+                [],
+                |r| r.get(0),
+            )?;
+            if !any {
+                return Ok(());
+            }
+            // Everything was cleaned: record the drop to zero instead of keeping the old size.
+            sums.insert((String::new(), "project"), (0, 0));
         }
         let hour = (now / HOUR * HOUR) as i64;
         let tx = self.conn_mut().transaction()?;
@@ -357,6 +378,17 @@ mod tests {
         c.record_clean(&ev(T0 - DAY)).unwrap();
         let h = c.usage_history(Range::Month, T0).unwrap();
         assert_eq!(h.cleans, [ev(T0 - DAY)]);
+    }
+
+    #[test]
+    fn cleaning_everything_records_zero() {
+        let (_d, mut c) = cache_with(100, 0);
+        c.record_snapshot(T0).unwrap();
+        c.invalidate(std::path::Path::new("/p")).unwrap();
+        c.store_global(&[]).unwrap();
+        c.record_snapshot(T0 + 60).unwrap();
+        let h = c.usage_history(Range::Week, T0 + 60).unwrap();
+        assert_eq!(h.buckets.last().unwrap().totals.unwrap().total(), 0);
     }
 
     #[test]
