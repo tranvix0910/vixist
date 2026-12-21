@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.4.0](https://github.com/tranvix0910/vixist/compare/v0.3.2...v0.4.0) (2026-12-21)
+
+
+### Features
+
+* **app:** add a pixel chart renderer with ordered dithering (Closes [#64](https://github.com/tranvix0910/vixist/issues/64)) ([3307df3](https://github.com/tranvix0910/vixist/commit/3307df33b593fd1c1edb55a6649cc4a54d4bf187))
+* **app:** add the pixel disk usage history chart (Closes [#65](https://github.com/tranvix0910/vixist/issues/65)) ([767129a](https://github.com/tranvix0910/vixist/commit/767129acad107d192dc43031d7651fdb0313c936))
+* **app:** add the pixel space-by-tool donut (Closes [#66](https://github.com/tranvix0910/vixist/issues/66)) ([aa82309](https://github.com/tranvix0910/vixist/commit/aa82309fe6645c86e313348234beddd8a94d9a10))
+* **app:** load usage history in the store, with a sample year in the mock (Closes [#63](https://github.com/tranvix0910/vixist/issues/63)) ([b558c1c](https://github.com/tranvix0910/vixist/commit/b558c1c2ba3b264c4a49bd427e8eb18f859d39da))
+* **app:** record usage snapshots after scans, listings and cleans (Closes [#62](https://github.com/tranvix0910/vixist/issues/62)) ([3477acb](https://github.com/tranvix0910/vixist/commit/3477acb086b292a07889620f9f3451c3f79b2992))
+* **app:** show usage history and space by tool on the Overview (Closes [#67](https://github.com/tranvix0910/vixist/issues/67)) ([0ed957d](https://github.com/tranvix0910/vixist/commit/0ed957d85fa3214df4a91a66b6811b8e6b8151f0))
+* **core:** store hourly usage snapshots and a clean log (Closes [#61](https://github.com/tranvix0910/vixist/issues/61)) ([6025c39](https://github.com/tranvix0910/vixist/commit/6025c39ac3da73c588d90c5c9c0ba109a4c1f053))
+
+
+### Bug fixes
+
+* **app:** draw one bucket per column and refresh the README screenshots (Closes [#68](https://github.com/tranvix0910/vixist/issues/68)) ([feeec9a](https://github.com/tranvix0910/vixist/commit/feeec9a4a15661c714cbc819a3a01e2be79e0092))
+
 ## [0.3.2](https://github.com/tranvix0910/vixist/compare/v0.3.1...v0.3.2) (2026-12-20)
 
 
