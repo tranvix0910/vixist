@@ -32,7 +32,12 @@
     values.map((v, i) => (v != null && i > 0 && values[i - 1] != null ? v - values[i - 1]! : null)),
   );
   const known = $derived(values.filter((v): v is number => v != null));
-  const empty = $derived(buckets.filter((b) => b.measured).length < 2);
+  // Less than a day of data: no trend to read yet, so no average line and an explanation.
+  const empty = $derived.by(() => {
+    const first = buckets.find((b) => b.totals);
+    return !first || buckets[buckets.length - 1].start - first.start < DAY;
+  });
+  const sparse = $derived(buckets.filter((b) => b.totals).length < 3);
   const cleansAt = $derived.by(() => {
     const m = new Map<number, { freed: number; count: number }>();
     if (!h || !buckets.length) return m;
@@ -152,7 +157,8 @@
       const [c, span] = bucketCols(g, i, n);
       // More buckets than columns: draw only the last bucket of each column, or dithers stack up.
       if (i + 1 < n && bucketCols(g, i + 1, n)[0] === c && i + 1 !== hover) continue;
-      const focus = i === hover;
+      // One or two columns have no gradient to read: draw them solid.
+      const focus = i === hover || sparse;
       if (mode === "usage") {
         const t = buckets[i].totals;
         if (!t) continue;
@@ -174,7 +180,7 @@
     }
 
     // Average line, with its label above the right end.
-    if (mode === "usage" && known.length) {
+    if (mode === "usage" && !empty) {
       const avg = known.reduce((s, v) => s + v, 0) / known.length;
       const y = Math.round(yOf(avg)) + 0.5;
       ctx.strokeStyle = css("var(--fg-tertiary)");
@@ -350,7 +356,7 @@
       </div>
     {/if}
     {#if empty && !store.loading}
-      <p class="empty">History starts with your first scan. Check back tomorrow to see the trend.</p>
+      <p class="empty"><span>History starts with your first scan. Check back tomorrow to see the trend.</span></p>
     {/if}
   </div>
 
@@ -480,9 +486,14 @@
     display: grid;
     place-items: center;
     margin: 0;
-    text-align: center;
-    color: var(--fg-secondary);
     pointer-events: none;
+  }
+  .empty span {
+    padding: 6px 12px;
+    border-radius: var(--r-capsule);
+    color: var(--fg-secondary);
+    background: var(--bg-card);
+    box-shadow: 0 0 0 0.5px var(--separator);
   }
   .stats {
     display: grid;

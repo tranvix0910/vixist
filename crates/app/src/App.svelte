@@ -152,7 +152,9 @@
     background: var(--bg-sidebar);
     overflow-y: auto;
   }
-  :global(.native) .sidebar {
+  /* The native material follows the system appearance, not a theme forced in Settings, so a
+     forced theme gets the solid sidebar; otherwise dark text can land on a dark material. */
+  :global(.native:not([data-theme])) .sidebar {
     background: transparent;
   }
   .titlebar {

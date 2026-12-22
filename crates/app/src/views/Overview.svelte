@@ -210,6 +210,7 @@
   }
   .reclaim {
     display: flex;
+    height: auto;
     align-items: center;
     gap: 12px;
     padding: 10px 14px 10px 10px;
