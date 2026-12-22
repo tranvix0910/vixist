@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/tranvix0910/vixist/compare/v0.4.0...v0.4.1) (2026-12-22)
+
+
+### Bug fixes
+
+* **app:** readable sidebar with a forced theme and a clean empty history chart ([d6927d2](https://github.com/tranvix0910/vixist/commit/d6927d2ac4bfec93a00de9b67f67ec7b4c5d15e2))
+
 ## [0.4.0](https://github.com/tranvix0910/vixist/compare/v0.3.2...v0.4.0) (2026-12-21)
 
 
