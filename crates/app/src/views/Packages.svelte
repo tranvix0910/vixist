@@ -18,6 +18,7 @@
   import Page from "../components/Page.svelte";
   import PackageSheet from "../components/PackageSheet.svelte";
   import PixelIcon from "../components/PixelIcon.svelte";
+  import PixelArt from "../components/PixelArt.svelte";
   import PixelLoader from "../components/PixelLoader.svelte";
 
   const tabs = ["Installed", "Updates", "Discover"] as const;
@@ -148,13 +149,13 @@
 
   {#if store.managersFailed}
     <div class="empty">
-      <PixelIcon name="package" size={24} />
+      <PixelArt name="package" />
       <p>Package managers could not be loaded.</p>
       <button onclick={() => store.loadManagers()}>Retry</button>
     </div>
   {:else if store.managers && !store.managers.length}
     <div class="empty">
-      <PixelIcon name="package" size={24} />
+      <PixelArt name="package" />
       <p>No supported package manager was found on this computer.</p>
     </div>
   {:else}
@@ -257,7 +258,10 @@
             {/each}
           </ul>
         {:else}
-          <p class="empty muted">{q ? "No installed package matches." : "No global packages installed."}</p>
+          <div class="empty">
+            <PixelArt name={q ? "search" : "package"} />
+            <p>{q ? "No installed package matches." : "No global packages installed."}</p>
+          </div>
         {/if}
       {:else if tab === "Updates"}
         {#if updates.length}
@@ -284,11 +288,14 @@
         {:else if outdatedError}
           <p class="empty muted" role="alert">Could not check for updates: {outdatedError}</p>
         {:else}
-          <p class="empty muted">Everything is up to date.</p>
+          <div class="empty">
+            <PixelArt name="sparkle" tone="ok" />
+            <p>Everything is up to date.</p>
+          </div>
         {/if}
       {:else if !query.trim()}
         <div class="empty">
-          <PixelIcon name="package" size={24} />
+          <PixelArt name="search" />
           <p class="muted">Search {mgr?.display_name ?? "the registry"} to find a package to install.</p>
         </div>
       {:else if searching && !hits}
@@ -327,7 +334,10 @@
           {/each}
         </ul>
       {:else}
-        <p class="empty muted">No packages found for “{query.trim()}”.</p>
+        <div class="empty">
+          <PixelArt name="search" />
+          <p>No packages found for “{query.trim()}”.</p>
+        </div>
       {/if}
     </div>
   {/if}

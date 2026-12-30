@@ -8,7 +8,7 @@
   import Page from "../components/Page.svelte";
   import ProviderIcon from "../components/ProviderIcon.svelte";
   import PixelIcon from "../components/PixelIcon.svelte";
-  import PixelLoader from "../components/PixelLoader.svelte";
+  import PixelArt from "../components/PixelArt.svelte";
 
   type Node = { name: string; children?: Node[]; artifact?: Artifact; size?: number };
   type Cell = HierarchyRectangularNode<Node>;
@@ -147,11 +147,12 @@
       </svg>
       {#if !cells.length && !store.all.length && (store.loading || store.loadingGlobal)}
         <div class="empty" role="status" aria-live="polite">
-          <PixelLoader size={30} />
+          <PixelArt name="hourglass" />
           <p class="secondary">Listing global packages and caches…</p>
         </div>
       {:else if !cells.length}
         <div class="empty">
+          <PixelArt name="treemap" />
           <p>Nothing to show</p>
           <p class="secondary">Run a scan first.</p>
         </div>
@@ -333,7 +334,8 @@
     justify-content: center;
     color: var(--fg-secondary);
   }
-  .empty p:first-child {
+  .empty p:first-of-type {
+    margin-top: 14px;
     font-size: 15px;
     font-weight: 600;
   }

@@ -1,5 +1,5 @@
 // Run with `npm test` (Node strips the types).
-import { bucketAt, bucketCols, cellsFor, densityAt, grid, lit, meterPaths, sliceAt } from "./pixel.ts";
+import { artPaths, bucketAt, bucketCols, cellsFor, densityAt, grid, lit, meterPaths, sliceAt } from "./pixel.ts";
 
 function ok(cond: unknown, msg = "assertion failed"): asserts cond {
   if (!cond) throw new Error(msg);
@@ -54,6 +54,12 @@ eq(sliceAt(slices, 80, 10, 100, 60), 1);
 eq(sliceAt(slices, -80, 0, 100, 60), 2);
 eq(sliceAt(slices, 0, 0, 100, 60), -1);
 eq(sliceAt(slices, 0, -120, 100, 60), -1);
+
+// Art: the top is solid, the base dithered, empty cells stay empty.
+const art = artPaths(["##", "##", "##", "o."]);
+const at = (d: string, x: number, y: number) => d.includes(`M${x * 4} ${y * 4}h`);
+ok([0, 1, 2, 3].every((x) => at(art.main[0], x, 0) && at(art.main[0], x, 1)));
+ok(!art.main.concat(art.second).some((d) => at(d, 3, 7)));
 
 // Meter: solid at the end of the fill, empty cells only outside it.
 const cells = (d: string) => d.split("M").length - 1;
