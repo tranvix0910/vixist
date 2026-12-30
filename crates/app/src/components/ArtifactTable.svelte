@@ -304,7 +304,7 @@
               disabled={!canClean}
               title={canClean ? undefined : "Kept items cannot be cleaned"}
               onclick={(e) => {
-                e.preventDefault();
+                // No preventDefault: the browser would then restore the old tick over the new state.
                 e.stopPropagation();
                 toggle(i, e.shiftKey);
               }}
