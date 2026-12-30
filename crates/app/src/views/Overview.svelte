@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from "../lib/store.svelte";
   import { bytes, since, sumBy } from "../lib/format";
+  import DiskMap from "../components/DiskMap.svelte";
   import Page from "../components/Page.svelte";
   import PixelDonut from "../components/PixelDonut.svelte";
   import PixelHistory from "../components/PixelHistory.svelte";
@@ -104,6 +105,9 @@
           {/if}
         </div>
       </div>
+      {#if store.disk}
+        <DiskMap total={store.disk.total} free={store.disk.free} tracked={total} reclaimable={reclaimBytes} />
+      {/if}
     </section>
 
     <div class="panels">

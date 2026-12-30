@@ -233,6 +233,9 @@ export async function invoke(cmd: string, args: Record<string, unknown> = {}): P
       return;
     case "check_full_disk_access":
       return params.get("fda") !== "0";
+    case "disk_space":
+      if (params.get("nodisk")) throw "disk space unavailable";
+      return { total: 994e9, free: 251e9 };
     case "list_managers":
       return managers;
     case "list_packages":

@@ -4,6 +4,7 @@
 
 pub mod cache;
 pub mod clean;
+pub mod disk;
 mod error;
 pub mod history;
 pub mod job;

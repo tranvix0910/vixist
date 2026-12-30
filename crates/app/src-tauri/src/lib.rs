@@ -52,6 +52,7 @@ pub fn run() {
             commands::get_settings,
             commands::save_settings,
             commands::check_full_disk_access,
+            commands::disk_space,
             commands::reveal_path,
             packages::list_managers,
             packages::list_packages,
