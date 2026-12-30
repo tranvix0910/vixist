@@ -5,7 +5,10 @@
   import PixelDonut from "../components/PixelDonut.svelte";
   import PixelHistory from "../components/PixelHistory.svelte";
   import ProviderIcon from "../components/ProviderIcon.svelte";
+  import { providerStyle } from "../lib/providers";
   import PixelIcon from "../components/PixelIcon.svelte";
+  import PixelLoader from "../components/PixelLoader.svelte";
+  import PixelMeter from "../components/PixelMeter.svelte";
 
   const total = $derived(store.all.reduce((s, a) => s + a.size, 0));
   const byProvider = $derived(sumBy(store.all, (a) => a.provider));
@@ -59,13 +62,11 @@
         <div class="side">
           {#if store.scanning}
             <div class="ring" role="status" aria-live="polite">
-              <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
-                <circle cx="18" cy="18" r="15" class="track" />
-                <circle cx="18" cy="18" r="15" class="arc" />
-              </svg>
-              <span class="muted num">
-                Scanning {(store.progress?.dirs_seen ?? 0).toLocaleString()} folders
-              </span>
+              <PixelLoader size={30} />
+              <div class="scan-info">
+                <span class="muted num">Scanning {(store.progress?.dirs_seen ?? 0).toLocaleString()} folders</span>
+                <PixelMeter />
+              </div>
             </div>
           {:else if neverScanned}
             <div class="cta">
@@ -112,7 +113,7 @@
                 <span class="secondary truncate" title={a.path}>{a.path}</span>
               </span>
               <span>{#if a.stale}<span class="capsule">Stale</span>{/if}</span>
-              <span class="bar" aria-hidden="true"><span style:width="{(a.size / top[0].size) * 100}%"></span></span>
+              <span style:--meter={providerStyle(a.provider).color}><PixelMeter value={a.size / top[0].size} /></span>
               <span class="num size">{bytes(a.size)}</span>
               <input
                 type="checkbox"
@@ -168,20 +169,14 @@
     align-items: center;
     gap: 10px;
   }
-  .ring svg {
-    animation: spin 1.1s linear infinite;
+  .scan-info {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 190px;
   }
-  .ring circle {
-    fill: none;
-    stroke-width: 3.5;
-  }
-  .ring .track {
-    stroke: var(--bg-active);
-  }
-  .ring .arc {
-    stroke: var(--accent);
-    stroke-linecap: round;
-    stroke-dasharray: 28 100;
+  .scan-info .num {
+    text-align: left;
   }
   .side {
     display: flex;
@@ -290,17 +285,6 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-  }
-  .bar {
-    height: 4px;
-    border-radius: 2px;
-    background: var(--bg-hover);
-  }
-  .bar span {
-    display: block;
-    height: 100%;
-    border-radius: 2px;
-    background: var(--accent);
   }
   .size {
     font-weight: 500;

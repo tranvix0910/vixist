@@ -198,6 +198,11 @@ button.danger {
 button.danger:hover:not(:disabled) {
   background: color-mix(in srgb, var(--danger-fill) 88%, #000);
 }
+button.primary,
+button.danger {
+  --px-1: #fff;
+  --px-soft: rgb(255 255 255 / 70%);
+}
 /* Borderless toolbar / inline icon button. */
 button.plain {
   background: transparent;
@@ -362,15 +367,6 @@ select:focus-visible {
     background-position: -200% 0;
   }
 }
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-.spin {
-  animation: spin 0.9s linear infinite;
-}
-
 /* Thin overlay-style scrollbars (Windows / browser; macOS WebKit keeps native overlay bars). */
 * {
   scrollbar-width: thin;

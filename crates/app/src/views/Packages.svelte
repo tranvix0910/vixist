@@ -1,7 +1,6 @@
 <script lang="ts">
   // Packages: installed, outdated and searchable packages of one manager. Every action goes
   // through PackageSheet, which previews the exact command before anything runs.
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import {
     listOutdated,
     listPackages,
@@ -19,6 +18,7 @@
   import Page from "../components/Page.svelte";
   import PackageSheet from "../components/PackageSheet.svelte";
   import PixelIcon from "../components/PixelIcon.svelte";
+  import PixelLoader from "../components/PixelLoader.svelte";
 
   const tabs = ["Installed", "Updates", "Discover"] as const;
   let tab = $state<(typeof tabs)[number]>("Installed");
@@ -243,7 +243,7 @@
                 <span class="num muted">{p.size ? bytes(p.size) : "—"}</span>
                 <span class="act">
                   {#if job}
-                    <span class="pending" role="status"><LoaderCircle size={14} class="spin" />{job.running ? "Running" : "Queued"}</span>
+                    <span class="pending" role="status"><PixelLoader />{job.running ? "Running" : "Queued"}</span>
                   {:else}
                     <button
                       class="plain icon"
@@ -273,7 +273,7 @@
                 <span><span class="capsule">{o.latest}</span></span>
                 <span class="act">
                   {#if job}
-                    <span class="pending" role="status"><LoaderCircle size={14} class="spin" />{job.running ? "Running" : "Queued"}</span>
+                    <span class="pending" role="status"><PixelLoader />{job.running ? "Running" : "Queued"}</span>
                   {:else if can("upgrade")}
                     <button aria-label="Update {o.name}" onclick={() => ask("upgrade", [o.name])}>Update</button>
                   {/if}
@@ -292,7 +292,7 @@
           <p class="muted">Search {mgr?.display_name ?? "the registry"} to find a package to install.</p>
         </div>
       {:else if searching && !hits}
-        <p class="empty muted" role="status"><LoaderCircle size={15} class="spin" /> Searching…</p>
+        <p class="empty muted" role="status"><PixelLoader /> Searching…</p>
       {:else if hits?.length}
         <ul class="list" aria-label="Search results" aria-busy={searching}>
           {#each hits as h (`${h.name}:${h.cask}`)}
@@ -312,7 +312,7 @@
               />
               <span class="act">
                 {#if job}
-                  <span class="pending" role="status"><LoaderCircle size={14} class="spin" />{job.running ? "Running" : "Queued"}</span>
+                  <span class="pending" role="status"><PixelLoader />{job.running ? "Running" : "Queued"}</span>
                 {:else if can("install")}
                   <button
                     class="primary"

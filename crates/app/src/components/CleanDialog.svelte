@@ -1,13 +1,14 @@
 <script lang="ts">
   // Clean flow as a centered modal: plan_clean preview -> choose Trash/Permanent (permanent needs an
   // extra confirm) -> execute_clean -> result summary -> refresh the store.
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { untrack } from "svelte";
   import { executeClean, onCleanProgress, planClean, type CleanPlan, type CleanProgress, type CleanReport } from "../lib/api";
   import { store } from "../lib/store.svelte";
   import { bytes } from "../lib/format";
   import ProviderIcon from "./ProviderIcon.svelte";
   import PixelIcon from "./PixelIcon.svelte";
+  import PixelLoader from "./PixelLoader.svelte";
+  import PixelMeter from "./PixelMeter.svelte";
 
   let { paths, onclose }: { paths: string[]; onclose: () => void } = $props();
 
@@ -196,15 +197,13 @@
     {#if running}
       <div class="progress" role="status" aria-live="polite">
         <div
-          class="track"
-          class:determinate={!!progress?.freed_bytes}
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={progress?.freed_bytes ? pct : undefined}
           aria-label="Clean progress"
         >
-          <span style:width={progress?.freed_bytes ? `${pct}%` : undefined}></span>
+          <PixelMeter rows={4} value={progress?.freed_bytes ? pct / 100 : undefined} />
         </div>
         {#if progress}
           <div class="stats num">
@@ -226,7 +225,7 @@
         onclick={run}
         disabled={!plan?.items.length || running || (permanent && !confirmed)}
       >
-        {#if running}<LoaderCircle size={15} class="spin" />{/if}
+        {#if running}<PixelLoader />{/if}
         {permanent ? "Delete Permanently" : "Move to Trash"}
       </button>
     </footer>
@@ -387,24 +386,6 @@
     gap: 6px;
     margin-top: 14px;
   }
-  .track {
-    height: 4px;
-    border-radius: 2px;
-    background: var(--bg-active);
-    overflow: hidden;
-  }
-  .track span {
-    display: block;
-    width: 35%;
-    height: 100%;
-    border-radius: 2px;
-    background: var(--accent);
-    animation: slide 1.2s var(--ease) infinite;
-  }
-  .track.determinate span {
-    animation: none;
-    transition: width 200ms var(--ease);
-  }
   .stats {
     display: flex;
     flex-wrap: wrap;
@@ -414,14 +395,6 @@
   .current {
     font-size: 11px;
     font-family: var(--font-mono, ui-monospace, monospace);
-  }
-  @keyframes slide {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(300%);
-    }
   }
   footer {
     display: flex;
