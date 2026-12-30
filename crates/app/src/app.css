@@ -239,10 +239,37 @@ select {
 input::placeholder {
   color: var(--fg-tertiary);
 }
-input[type="checkbox"],
-input[type="radio"] {
+/* Pixel checkbox: 7 x 7 cells of 2 px. Still a native input; images cannot read CSS colors,
+   so the fills repeat --accent-fill and --danger-fill. */
+input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  width: 14px;
+  height: 14px;
   margin: 0;
-  accent-color: var(--accent-fill);
+  border-radius: 3px;
+  background: center / 14px 14px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath fill='%238a8a8e' fill-rule='evenodd' d='M2 0h10v1h1v1h1v10h-1v1h-1v1h-10v-1h-1v-1h-1v-10h1v-1h1zM2 1v1h-1v10h1v1h10v-1h1v-10h-1v-1z'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath fill='%23c2461e' d='M2 0h10v2h2v10h-2v2h-10v-2h-2v-10h2z'/%3E%3Cpath fill='%23fff' d='M2 6h2v2h2v2h-2v-2h-2zM6 8h2v2h-2zM8 6h2v2h-2zM10 4h2v2h-2z'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:indeterminate {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath fill='%23c2461e' d='M2 0h10v2h2v10h-2v2h-10v-2h-2v-10h2z'/%3E%3Cpath fill='%23fff' d='M4 6h6v2h-6z'/%3E%3C/svg%3E");
+}
+input[type="checkbox"].danger:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath fill='%23d70015' d='M2 0h10v2h2v10h-2v2h-10v-2h-2v-10h2z'/%3E%3Cpath fill='%23fff' d='M2 6h2v2h2v2h-2v-2h-2zM6 8h2v2h-2zM8 6h2v2h-2zM10 4h2v2h-2z'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:disabled {
+  opacity: 0.4;
+}
+/* Windows high contrast replaces colors but keeps images; use the system control there. */
+@media (forced-colors: active) {
+  input[type="checkbox"] {
+    -webkit-appearance: auto;
+    appearance: auto;
+    background: none;
+  }
 }
 
 :focus-visible {
@@ -323,6 +350,7 @@ select:focus-visible {
 .capsule {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   height: 18px;
   padding: 0 7px;
   border-radius: var(--r-capsule);

@@ -188,7 +188,7 @@
         <div class="warning" role="alert">
           <PixelIcon name="warning" size={18} />
           <label>
-            <input type="checkbox" bind:checked={confirmed} disabled={running} />
+            <input type="checkbox" class="danger" bind:checked={confirmed} disabled={running} />
             I understand these files cannot be recovered.
           </label>
         </div>
@@ -381,9 +381,6 @@
     display: flex;
     align-items: center;
     gap: 8px;
-  }
-  .warning input {
-    accent-color: var(--danger-fill);
   }
   .progress {
     display: flex;

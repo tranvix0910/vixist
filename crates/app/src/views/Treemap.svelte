@@ -8,6 +8,7 @@
   import Page from "../components/Page.svelte";
   import ProviderIcon from "../components/ProviderIcon.svelte";
   import PixelIcon from "../components/PixelIcon.svelte";
+  import StatusLabel from "../components/StatusLabel.svelte";
   import PixelArt from "../components/PixelArt.svelte";
 
   type Node = { name: string; children?: Node[]; artifact?: Artifact; size?: number };
@@ -198,7 +199,7 @@
           {#if a.version}<dt>Version</dt>
             <dd>{a.version}</dd>{/if}
           {#if a.last_used}<dt>Last used</dt>
-            <dd>{ago(a.last_used)} {#if a.stale}<span class="capsule">Stale</span>{/if}</dd>{/if}
+            <dd>{ago(a.last_used)} {#if a.stale}<StatusLabel level="stale" />{/if}</dd>{/if}
           <dt>Path</dt>
           <dd class="path">{a.path}</dd>
         </dl>
