@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0](https://github.com/tranvix0910/vixist/compare/v0.4.1...v0.5.0) (2026-12-30)
+
+
+### Features
+
+* **app:** disk map on the Overview (Closes [#75](https://github.com/tranvix0910/vixist/issues/75)) ([9edf96c](https://github.com/tranvix0910/vixist/commit/9edf96cdbba399e1711db5a0d8f08f6b6b60f4ab))
+* **app:** pixel checkboxes and safety labels (Closes [#74](https://github.com/tranvix0910/vixist/issues/74)) ([94668b8](https://github.com/tranvix0910/vixist/commit/94668b80a4e09ab719db8742edf781984fb89c3d))
+* **app:** pixel icon set across the app (Closes [#71](https://github.com/tranvix0910/vixist/issues/71)) ([1b345f1](https://github.com/tranvix0910/vixist/commit/1b345f1d8c01d732141e0575be43e1475084b49d))
+* **app:** pixel illustrations for empty and finished states (Closes [#73](https://github.com/tranvix0910/vixist/issues/73)) ([0d2c716](https://github.com/tranvix0910/vixist/commit/0d2c71659b6a2047920332d24b9ee84253c9c0eb))
+* **app:** pixel meters and loader (Closes [#72](https://github.com/tranvix0910/vixist/issues/72)) ([6b1b637](https://github.com/tranvix0910/vixist/commit/6b1b637768ed1d682d7af9867910b6cf0479ea09))
+
+
+### Bug fixes
+
+* **app:** keep the row checkbox in step with the selection ([7859a10](https://github.com/tranvix0910/vixist/commit/7859a10c47611870cf4aef589ba12e6320736e94))
+
 ## [0.4.1](https://github.com/tranvix0910/vixist/compare/v0.4.0...v0.4.1) (2026-12-22)
 
 
