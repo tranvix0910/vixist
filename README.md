@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/overview.png" alt="Vixist overview: total disk usage by tool, reclaimable space and the largest items" width="900">
+  <img src="assets/screenshots/overview.png" alt="Vixist overview: disk map, usage over time, space by tool and the largest items" width="900">
 </p>
 
 Every `npm install`, `cargo build` and `terraform init` leaves something behind: `node_modules`, `target/`, `.venv`, `.terraform`, plus caches that grow for years. Vixist finds all of it, shows the real size of each item, tells you what is safe to remove, and moves it to the Trash or Recycle Bin.
@@ -67,6 +67,8 @@ Click **Reclaimable** to select every Safe item, then confirm. Before anything i
 </p>
 
 ### Track usage over time
+
+The disk map at the top of the Overview shows the whole disk as 200 cells: what you can reclaim, what else Vixist tracks, everything else and free space.
 
 The Overview keeps an hourly history of how much space your tools use. **Usage** shows the total over 7 days, 30 days, 90 days or a year, split into projects, caches and global packages. **Change** shows how much each period grew or shrank. Green marks under the axis show each clean and how much it freed. Next to it, a ring shows which tools take the space, and clicking a tool opens its items.
 
