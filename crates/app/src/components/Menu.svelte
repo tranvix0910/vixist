@@ -18,7 +18,7 @@
   // Glass popover menu at a fixed point (context menu or under a toolbar button).
   // Arrow keys move, Enter/Space activate, Escape or an outside click closes.
   import { onMount } from "svelte";
-  import Check from "@lucide/svelte/icons/check";
+  import PixelIcon from "./PixelIcon.svelte";
 
   let {
     x,
@@ -97,7 +97,7 @@
           item.onselect();
         }}
       >
-        {#if checkable}<span class="check">{#if item.checked}<Check size={13} strokeWidth={2.25} />{/if}</span>{/if}
+        {#if checkable}<span class="check">{#if item.checked}<PixelIcon name="check" size={12} />{/if}</span>{/if}
         {item.label}
       </button>
     {/if}

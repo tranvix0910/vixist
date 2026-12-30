@@ -2,14 +2,9 @@
   // Confirmation sheet for package operations: previews the exact command line of every
   // operation, blocks the ones preview_operation refuses (invalid or protected), then queues
   // the rest. Progress shows in the Activity panel.
-  import Ban from "@lucide/svelte/icons/ban";
-  import Download from "@lucide/svelte/icons/download";
-  import PackageMinus from "@lucide/svelte/icons/package-minus";
-  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
-  import ShieldAlert from "@lucide/svelte/icons/shield-alert";
-  import TriangleAlert from "@lucide/svelte/icons/triangle-exclamation-point";
   import { previewOperation, type Operation, type OpKind } from "../lib/api";
   import { store } from "../lib/store.svelte";
+  import PixelIcon from "./PixelIcon.svelte";
 
   let { ops, onclose }: { ops: Operation[]; onclose: () => void } = $props();
 
@@ -24,9 +19,8 @@
     upgrade: "Update",
     purge: "Uninstall and Remove Data",
   };
-  const ICON = { install: Download, uninstall: PackageMinus, upgrade: RefreshCw, purge: TriangleAlert };
+  const ICON = { install: "download", uninstall: "package-minus", upgrade: "upgrade", purge: "warning" } as const;
   const kind = $derived(ops[0].op);
-  const Icon = $derived(ICON[kind]);
   const destructive = $derived(kind === "uninstall" || kind === "purge");
   const runnable = $derived(rows?.filter((r) => r.line) ?? []);
   const blocked = $derived(rows?.filter((r) => r.error) ?? []);
@@ -68,7 +62,7 @@
   }}
 >
   <div class="head">
-    <span class="badge" class:warn={destructive}><Icon size={22} /></span>
+    <span class="badge" class:warn={destructive}><PixelIcon name={ICON[kind]} size={24} /></span>
     <div>
       <h1 id="pkg-title">{title}</h1>
       <p class="muted">
@@ -96,7 +90,7 @@
       <ul class="blocked" aria-label="Blocked">
         {#each blocked as r (r.op.id)}
           <li role="alert">
-            <Ban size={15} />
+            <PixelIcon name="ban" size={12} />
             <span><strong>{r.op.package.name}</strong> is blocked: {r.error}</span>
           </li>
         {/each}
@@ -106,13 +100,13 @@
 
   {#if kind === "purge" && runnable.length}
     <div class="note danger" role="alert">
-      <TriangleAlert size={16} />
+      <PixelIcon name="warning" size={18} />
       <span>This also deletes the app's settings and data. It cannot be undone.</span>
     </div>
   {/if}
   {#if manager?.needs_elevation && runnable.length}
     <div class="note">
-      <ShieldAlert size={16} />
+      <PixelIcon name="warning" size={18} />
       <span>{manager.display_name} needs administrator rights. Windows will ask for permission.</span>
     </div>
   {/if}

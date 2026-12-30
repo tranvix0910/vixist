@@ -8,13 +8,7 @@
   // selects all, Escape clears, Enter reveals (or expands a group), Cmd/Ctrl+Backspace or
   // Delete cleans the selection.
   import { SvelteSet } from "svelte/reactivity";
-  import ChevronDown from "@lucide/svelte/icons/chevron-down";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import ChevronUp from "@lucide/svelte/icons/chevron-up";
-  import FolderCode from "@lucide/svelte/icons/folder-code";
-  import FolderOpen from "@lucide/svelte/icons/folder-open";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import Trash from "@lucide/svelte/icons/trash";
   import type { Artifact } from "../lib/api";
   import { revealPath } from "../lib/api";
   import { store } from "../lib/store.svelte";
@@ -23,6 +17,7 @@
   import { providerStyle } from "../lib/providers";
   import ProviderIcon from "./ProviderIcon.svelte";
   import Menu, { type MenuItem } from "./Menu.svelte";
+  import PixelIcon from "./PixelIcon.svelte";
 
   let {
     items,
@@ -251,10 +246,7 @@
         <button class="sort" class:right={c.key === "size"} class:on={sortKey === c.key} onclick={() => sort(c.key)}>
           {c.label}
           <span class="chev" aria-hidden="true">
-            {#if sortKey === c.key}{#if desc}<ChevronDown size={12} strokeWidth={2.25} />{:else}<ChevronUp
-                  size={12}
-                  strokeWidth={2.25}
-                />{/if}{/if}
+            {#if sortKey === c.key}{#if desc}<PixelIcon name="chevron-down" size={12} />{:else}<PixelIcon name="chevron-up" size={12} />{/if}{/if}
           </span>
         </button>
       </span>
@@ -320,10 +312,10 @@
                   e.stopPropagation();
                   expand(i, !expanded.has(g.key));
                 }}
-                ><ChevronRight size={13} strokeWidth={2.25} class={expanded.has(g.key) ? "open" : ""} /></button
+                ><PixelIcon name="chevron-right" size={12} class={expanded.has(g.key) ? "open" : ""} /></button
               >
             {/if}
-            {#if g?.project}<FolderCode size={18} class="folder" />{:else}<ProviderIcon provider={a.provider} size={18} />{/if}
+            {#if g?.project}<PixelIcon name="project" size={18} class="folder" />{:else}<ProviderIcon provider={a.provider} size={18} />{/if}
             <span class="truncate" title={a.name}>{a.name}</span>
           </span>
           <span role="gridcell" class="truncate muted"
@@ -352,7 +344,7 @@
               onclick={(e) => {
                 e.stopPropagation();
                 reveal(a.path);
-              }}><FolderOpen size={15} /></button
+              }}><PixelIcon name="folder-open" size={12} /></button
             >
             {#if canClean}
               <button
@@ -363,7 +355,7 @@
                 onclick={(e) => {
                   e.stopPropagation();
                   clean(targets(a).map((t) => t.path));
-                }}><Trash size={15} /></button
+                }}><PixelIcon name="trash" size={12} /></button
               >
             {/if}
           </span>

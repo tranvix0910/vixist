@@ -10,6 +10,9 @@
   --accent-text: light-dark(#b9421b, #ff8a5c);
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --accent-softer: color-mix(in srgb, var(--accent) 8%, transparent);
+  /* Pixel art tones, from the Vixist mark. */
+  --px-1: light-dark(#c2461e, #e2572b);
+  --px-soft: light-dark(#e88a63, #f4a07c);
   --focus-ring: color-mix(in srgb, var(--accent) 60%, transparent);
 
   /* Neutrals, close to macOS system greys. */

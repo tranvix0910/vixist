@@ -1,12 +1,12 @@
 <script lang="ts">
   // Space by tool as a pixel ring: top 7 providers plus Other, a monospace legend with two-way
   // hover, and click-through to the list filtered to that provider.
-  import PieChart from "@lucide/svelte/icons/chart-pie";
   import type { Artifact } from "../lib/api";
   import { bytes, sumBy } from "../lib/format";
   import { resolveColor, ring, setup, sliceAt } from "../lib/pixel";
   import { providerStyle } from "../lib/providers";
   import { store } from "../lib/store.svelte";
+  import PixelIcon from "./PixelIcon.svelte";
 
   const SIZE = 168;
   const INNER = 0.62;
@@ -97,7 +97,7 @@
 </script>
 
 <section class="panel card" aria-labelledby="tools-title">
-  <h2 id="tools-title"><PieChart size={15} /> Space by tool</h2>
+  <h2 id="tools-title"><PixelIcon name="pie" size={18} /> Space by tool</h2>
   <p class="muted">Where the space goes. Pick a tool to see its items.</p>
 
   <div class="body">
@@ -164,7 +164,8 @@
     font-weight: 600;
   }
   h2 :global(svg) {
-    color: var(--accent-text);
+    color: var(--px-1);
+    --px-2: var(--px-soft);
   }
   .panel > p {
     margin-top: 2px;

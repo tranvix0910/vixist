@@ -1,9 +1,7 @@
 <script lang="ts">
   // Toast for the last finished package operation; clicking it opens the Activity panel.
-  import CircleCheck from "@lucide/svelte/icons/circle-check";
-  import CircleX from "@lucide/svelte/icons/circle-x";
-  import X from "@lucide/svelte/icons/x";
   import { store } from "../lib/store.svelte";
+  import PixelIcon from "./PixelIcon.svelte";
 
   const r = $derived(store.toast!);
   const ok = $derived(r.outcome === "succeeded");
@@ -16,9 +14,9 @@
 </script>
 
 <div class="toast glass" role="status" aria-live="polite">
-  <span class:ok class:bad={!ok}>{#if ok}<CircleCheck size={16} />{:else}<CircleX size={16} />{/if}</span>
+  <span class:ok class:bad={!ok}>{#if ok}<PixelIcon name="check" size={18} />{:else}<PixelIcon name="x" size={18} />{/if}</span>
   <button class="link" onclick={() => ((store.activityOpen = true), (store.toast = null))}>{text}</button>
-  <button class="plain icon" aria-label="Dismiss" onclick={() => (store.toast = null)}><X size={14} /></button>
+  <button class="plain icon" aria-label="Dismiss" onclick={() => (store.toast = null)}><PixelIcon name="x" size={12} /></button>
 </div>
 
 <style>

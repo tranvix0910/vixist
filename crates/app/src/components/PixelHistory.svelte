@@ -1,11 +1,11 @@
 <script lang="ts">
   // Disk usage over time as a pixel column chart: Usage (stacked by type) or Change (growth up,
   // shrink down), with clean markers under the axis, a tooltip and keyboard navigation.
-  import Activity from "@lucide/svelte/icons/activity";
   import type { UsageRange, UsageTotals } from "../lib/api";
   import { bytes } from "../lib/format";
   import { bucketAt, bucketCols, cellsFor, column, grid, resolveColor, setup, type Grid } from "../lib/pixel";
   import { store } from "../lib/store.svelte";
+  import PixelIcon from "./PixelIcon.svelte";
 
   const RANGES: UsageRange[] = ["7d", "30d", "90d", "1y"];
   const HEIGHT = 180;
@@ -300,7 +300,7 @@
 <section class="panel card" aria-labelledby="history-title">
   <header>
     <div>
-      <h2 id="history-title"><Activity size={15} /> Disk usage over time</h2>
+      <h2 id="history-title"><PixelIcon name="bars" size={18} /> Disk usage over time</h2>
       <p class="muted">Space used by your projects, caches and global packages.</p>
     </div>
     <div class="controls">
@@ -395,7 +395,8 @@
     font-weight: 600;
   }
   h2 :global(svg) {
-    color: var(--accent-text);
+    color: var(--px-1);
+    --px-2: var(--px-soft);
   }
   header p {
     margin-top: 2px;

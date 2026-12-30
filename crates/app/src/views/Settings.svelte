@@ -1,11 +1,9 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
-  import Folder from "@lucide/svelte/icons/folder";
-  import Minus from "@lucide/svelte/icons/minus";
-  import Plus from "@lucide/svelte/icons/plus";
   import { isTauri, saveSettings, type Settings } from "../lib/api";
   import { store } from "../lib/store.svelte";
   import Page from "../components/Page.svelte";
+  import PixelIcon from "../components/PixelIcon.svelte";
 
   // Edit a copy; nothing is persisted until Save.
   let draft = $state<Settings>(structuredClone($state.snapshot(store.settings!)));
@@ -67,10 +65,10 @@
         <ul aria-labelledby="roots">
           {#each draft.scan_roots as root, i (root)}
             <li class="row">
-              <Folder size={16} class="folder" />
+              <PixelIcon name="folder" size={18} class="folder" />
               <span class="truncate grow">{root}</span>
               <button class="plain icon" aria-label="Remove {root}" title="Remove" onclick={() => draft.scan_roots.splice(i, 1)}>
-                <Minus size={15} />
+                <PixelIcon name="minus" size={12} />
               </button>
             </li>
           {:else}
@@ -78,7 +76,7 @@
           {/each}
         </ul>
         <div class="row foot">
-          <button onclick={addRoot}><Plus size={14} /> Add Folder…</button>
+          <button onclick={addRoot}><PixelIcon name="plus" size={12} /> Add Folder…</button>
         </div>
       </div>
       <p class="footnote">Folders searched for project artifacts. Changes apply to the next scan.</p>
@@ -92,7 +90,7 @@
             <li class="row">
               <code class="truncate grow">{p}</code>
               <button class="plain icon" aria-label="Remove {p}" title="Remove" onclick={() => draft.ignore.splice(i, 1)}>
-                <Minus size={15} />
+                <PixelIcon name="minus" size={12} />
               </button>
             </li>
           {/each}
@@ -113,7 +111,7 @@
             <li class="row">
               <code class="truncate grow">{p}</code>
               <button class="plain icon" aria-label="Remove {p}" title="Remove" onclick={() => draft.protected_paths.splice(i, 1)}>
-                <Minus size={15} />
+                <PixelIcon name="minus" size={12} />
               </button>
             </li>
           {/each}
@@ -135,8 +133,8 @@
             <input id="stale" type="number" min="1" bind:value={draft.stale_days} />
             <span class="muted">days</span>
             <div class="steps" role="group" aria-label="Adjust days">
-              <button aria-label="Fewer days" onclick={() => step(-1)}><Minus size={12} /></button>
-              <button aria-label="More days" onclick={() => step(1)}><Plus size={12} /></button>
+              <button aria-label="Fewer days" onclick={() => step(-1)}><PixelIcon name="minus" size={12} /></button>
+              <button aria-label="More days" onclick={() => step(1)}><PixelIcon name="plus" size={12} /></button>
             </div>
           </div>
         </div>

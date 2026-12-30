@@ -1,7 +1,7 @@
 <script lang="ts">
   // Toolbar button for the Activity panel; the badge counts queued and running jobs.
-  import Activity from "@lucide/svelte/icons/activity";
   import { store } from "../lib/store.svelte";
+  import PixelIcon from "./PixelIcon.svelte";
 
   const n = $derived(store.jobs.size);
 </script>
@@ -15,7 +15,7 @@
   title="Activity"
   onclick={() => (store.activityOpen = !store.activityOpen)}
 >
-  <Activity size={18} />
+  <PixelIcon name="terminal" size={18} />
   {#if n}<span class="badge num" aria-hidden="true">{n}</span>{/if}
 </button>
 
