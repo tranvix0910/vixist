@@ -7,6 +7,7 @@
   import { bytes } from "../lib/format";
   import ProviderIcon from "./ProviderIcon.svelte";
   import PixelIcon from "./PixelIcon.svelte";
+  import PixelArt from "./PixelArt.svelte";
   import PixelLoader from "./PixelLoader.svelte";
   import PixelMeter from "./PixelMeter.svelte";
 
@@ -82,8 +83,8 @@
   }}
 >
   {#if report}
-    <div class="head">
-      <span class="badge ok"><PixelIcon name="check" size={24} /></span>
+    <div class="done">
+      <PixelArt name={permanent ? "sparkle" : "trash"} tone={report.failed.length ? "warn" : "ok"} />
       <div>
         <h1 id="clean-title">Clean finished</h1>
         <p class="muted">
@@ -297,12 +298,16 @@
     color: var(--danger);
     background: var(--danger-soft);
   }
-  .badge.ok {
-    color: var(--success);
-    background: color-mix(in srgb, var(--success) 14%, transparent);
+  .done {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 14px;
+    text-align: center;
   }
   .summary {
-    text-align: left;
+    text-align: center;
     margin-top: 2px;
   }
   .sub {

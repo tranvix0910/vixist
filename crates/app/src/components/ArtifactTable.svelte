@@ -17,7 +17,8 @@
   import ProviderIcon from "./ProviderIcon.svelte";
   import Menu, { type MenuItem } from "./Menu.svelte";
   import PixelIcon from "./PixelIcon.svelte";
-  import PixelLoader from "./PixelLoader.svelte";
+  import PixelArt from "./PixelArt.svelte";
+  import PixelMeter from "./PixelMeter.svelte";
 
   let {
     items,
@@ -364,12 +365,14 @@
     </div>
     {#if !rows.length && !total && loading}
       <div class="empty" role="status" aria-live="polite">
-        <PixelLoader size={30} />
-        <p class="secondary">{loading}</p>
+        <PixelArt name="hourglass" />
+        <p class="state">{loading}</p>
+        <div class="run"><PixelMeter /></div>
       </div>
     {:else if !rows.length}
       <div class="empty">
-        <p>{total ? "No matching items" : "Nothing here yet"}</p>
+        <PixelArt name={total ? "search" : "project"} />
+        <p class="state">{total ? "No matching items" : "Nothing here yet"}</p>
         <p class="secondary">{total ? "Try a different search or filter." : "Run a scan to fill this list."}</p>
       </div>
     {/if}
@@ -529,7 +532,12 @@
     gap: 2px;
     color: var(--fg-secondary);
   }
-  .empty p:first-child {
+  .run {
+    width: 160px;
+    margin-top: 8px;
+  }
+  .state {
+    margin-top: 14px;
     font-size: 15px;
     font-weight: 600;
   }

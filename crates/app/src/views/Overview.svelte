@@ -7,6 +7,7 @@
   import ProviderIcon from "../components/ProviderIcon.svelte";
   import { providerStyle } from "../lib/providers";
   import PixelIcon from "../components/PixelIcon.svelte";
+  import PixelArt from "../components/PixelArt.svelte";
   import PixelLoader from "../components/PixelLoader.svelte";
   import PixelMeter from "../components/PixelMeter.svelte";
 
@@ -74,6 +75,15 @@
               <button class="primary large" onclick={() => store.scan()}>
                 <PixelIcon name="search" size={18} /> Scan now
               </button>
+            </div>
+          {/if}
+          {#if store.summary && !store.scanning && !safeItems.length}
+            <div class="clean">
+              <PixelArt name="sparkle" tone="ok" scatter={false} />
+              <div>
+                <strong>All clean</strong>
+                <p class="muted">No safe items left to reclaim.</p>
+              </div>
             </div>
           {/if}
           {#if safeItems.length}
@@ -201,6 +211,11 @@
   .skel {
     padding: 16px;
     border-radius: var(--r-panel);
+  }
+  .clean {
+    display: flex;
+    align-items: center;
+    gap: 14px;
   }
   .reclaim {
     display: flex;

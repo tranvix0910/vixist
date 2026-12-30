@@ -123,6 +123,27 @@ export function meterPaths(cols: number, rows: number, from: number, to: number,
   return { fill, track };
 }
 
+/**
+ * SVG paths of icon art at double size (2 × 2 cells of 3 px per icon cell): the main tone split
+ * by opacity step, dithered from the upper third down to the base, and the second tone.
+ */
+export function artPaths(rows: readonly string[]) {
+  const main = SHADES.map(() => "");
+  let second = "";
+  const h = rows.length * 2;
+  for (let y = 0; y < h; y++) {
+    const d = y < h / 3 ? 1 : 1 - 0.55 * ((y - h / 3) / (h - h / 3));
+    for (let x = 0; x < rows[0].length * 2; x++) {
+      const c = rows[y >> 1][x >> 1];
+      if (c === "." || !lit(x, y, d)) continue;
+      const rect = `M${x * 4} ${y * 4}h3v3h-3z`;
+      if (c === "#") main[shadeAt(d)] += rect;
+      else second += rect;
+    }
+  }
+  return { main, second };
+}
+
 export interface Slice {
   value: number;
   color: string;
