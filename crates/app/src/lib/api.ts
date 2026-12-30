@@ -165,6 +165,8 @@ export const usageHistory = (range: UsageRange) => invoke<UsageHistory>("usage_h
 export const getSettings = () => invoke<Settings>("get_settings");
 export const saveSettings = (settings: Settings) => invoke<void>("save_settings", { settings });
 export const checkFullDiskAccess = () => invoke<boolean>("check_full_disk_access");
+/** Size and free space in bytes of the disk that holds the home folder. */
+export const diskSpace = () => invoke<{ total: number; free: number }>("disk_space");
 export const revealPath = (path: string) => invoke<void>("reveal_path", { path });
 
 export const onFound = (cb: (a: Artifact) => void): Promise<UnlistenFn> =>

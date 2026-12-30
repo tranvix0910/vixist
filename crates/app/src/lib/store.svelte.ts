@@ -48,6 +48,8 @@ class Store {
   /** Disk usage history for the Overview chart; null until loaded. */
   usage = $state.raw<UsageHistory | null>(null);
   usageRange = $state<UsageRange>("30d");
+  /** Size and free space of the home disk; null when unknown (the disk map is hidden). */
+  disk = $state.raw<{ total: number; free: number } | null>(null);
 
   /** Package managers from list_managers; null until loaded. */
   managers = $state.raw<ManagerInfo[] | null>(null);
@@ -120,6 +122,7 @@ class Store {
     ]);
     this.loading = false;
     void this.loadUsage();
+    void this.#loadDisk();
     await global;
   }
 
@@ -134,7 +137,12 @@ class Store {
       this.loadingGlobal = false;
     }
     // list_global stored a snapshot; a clean is always followed by this reload too.
+    void this.#loadDisk();
     await this.loadUsage();
+  }
+
+  async #loadDisk() {
+    this.disk = await api.diskSpace().catch(() => null);
   }
 
   async loadUsage(range = this.usageRange) {

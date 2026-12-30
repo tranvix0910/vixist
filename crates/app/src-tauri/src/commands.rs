@@ -200,6 +200,13 @@ pub fn check_full_disk_access() -> bool {
     true
 }
 
+/// Size and free space of the disk that holds the home folder.
+#[tauri::command]
+pub fn disk_space() -> CmdResult<vixist_core::disk::DiskSpace> {
+    let home = dirs::home_dir().ok_or("home folder not found")?;
+    vixist_core::disk::space(&home).map_err(err)
+}
+
 /// Show `path` in Finder / Explorer, selected.
 #[tauri::command]
 pub fn reveal_path(path: String) -> CmdResult<()> {

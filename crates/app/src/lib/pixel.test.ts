@@ -1,5 +1,5 @@
 // Run with `npm test` (Node strips the types).
-import { artPaths, bucketAt, bucketCols, cellsFor, densityAt, grid, lit, meterPaths, sliceAt } from "./pixel.ts";
+import { artPaths, bucketAt, bucketCols, cellsFor, densityAt, grid, lit, meterPaths, shareCells, sliceAt } from "./pixel.ts";
 
 function ok(cond: unknown, msg = "assertion failed"): asserts cond {
   if (!cond) throw new Error(msg);
@@ -60,6 +60,12 @@ const art = artPaths(["##", "##", "##", "o."]);
 const at = (d: string, x: number, y: number) => d.includes(`M${x * 4} ${y * 4}h`);
 ok([0, 1, 2, 3].every((x) => at(art.main[0], x, 0) && at(art.main[0], x, 1)));
 ok(!art.main.concat(art.second).some((d) => at(d, 3, 7)));
+
+// Disk map: cells add up, and nothing non-zero disappears.
+eq(shareCells([32, 24, 44], 200).join(), "64,48,88");
+eq(shareCells([1, 1, 1], 200).reduce((a, b) => a + b), 200);
+eq(shareCells([1, 0, 99999], 200).join(), "1,0,199");
+eq(shareCells([0, 0], 200).join(), "0,0");
 
 // Meter: solid at the end of the fill, empty cells only outside it.
 const cells = (d: string) => d.split("M").length - 1;

@@ -4668,6 +4668,7 @@ dependencies = [
  "rayon",
  "remove_dir_all",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

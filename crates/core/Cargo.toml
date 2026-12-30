@@ -16,7 +16,11 @@ serde_json.workspace = true
 thiserror.workspace = true
 trash.workspace = true
 
-# Directory listing by handle in `size::win`. 0.61 is already in the lockfile.
+# Disk capacity in `disk`.
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
+# Disk capacity, and directory listing by handle in `size::win`. 0.61 is already in the lockfile.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 

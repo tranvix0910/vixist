@@ -144,6 +144,31 @@ export function artPaths(rows: readonly string[]) {
   return { main, second };
 }
 
+/**
+ * Share `n` cells among `sizes`, in order, by cumulative rounding so they always add up to `n`.
+ * Any non-zero size gets at least one cell, taken from the largest.
+ */
+export function shareCells(sizes: number[], n: number): number[] {
+  const total = sizes.reduce((s, x) => s + x, 0);
+  if (total <= 0) return sizes.map(() => 0);
+  let acc = 0;
+  let used = 0;
+  const out = sizes.map((x) => {
+    acc += x;
+    const end = Math.round((acc / total) * n);
+    const k = end - used;
+    used = end;
+    return k;
+  });
+  sizes.forEach((x, i) => {
+    if (x > 0 && !out[i]) {
+      out[out.indexOf(Math.max(...out))]--;
+      out[i] = 1;
+    }
+  });
+  return out;
+}
+
 export interface Slice {
   value: number;
   color: string;
