@@ -1,6 +1,5 @@
 <script lang="ts">
   import { hierarchy, treemap, treemapSquarify, type HierarchyRectangularNode } from "d3-hierarchy";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import type { Artifact } from "../lib/api";
   import { revealPath } from "../lib/api";
   import { store } from "../lib/store.svelte";
@@ -9,6 +8,7 @@
   import Page from "../components/Page.svelte";
   import ProviderIcon from "../components/ProviderIcon.svelte";
   import PixelIcon from "../components/PixelIcon.svelte";
+  import PixelLoader from "../components/PixelLoader.svelte";
 
   type Node = { name: string; children?: Node[]; artifact?: Artifact; size?: number };
   type Cell = HierarchyRectangularNode<Node>;
@@ -147,7 +147,7 @@
       </svg>
       {#if !cells.length && !store.all.length && (store.loading || store.loadingGlobal)}
         <div class="empty" role="status" aria-live="polite">
-          <LoaderCircle size={20} class="spin" />
+          <PixelLoader size={30} />
           <p class="secondary">Listing global packages and caches…</p>
         </div>
       {:else if !cells.length}

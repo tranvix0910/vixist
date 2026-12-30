@@ -98,7 +98,7 @@ Plan: [docs/plans/usage-history.md](docs/plans/usage-history.md)
 ## M9: Pixel UI
 
 - [x] [#71](https://github.com/tranvix0910/vixist/issues/71) Pixel icon set across the app
-- [ ] [#72](https://github.com/tranvix0910/vixist/issues/72) Pixel meters and loader
+- [x] [#72](https://github.com/tranvix0910/vixist/issues/72) Pixel meters and loader
 - [ ] [#73](https://github.com/tranvix0910/vixist/issues/73) Pixel illustrations for empty and finished states
 - [ ] [#74](https://github.com/tranvix0910/vixist/issues/74) Pixel checkboxes and safety labels
 - [ ] [#75](https://github.com/tranvix0910/vixist/issues/75) Disk map on the Overview

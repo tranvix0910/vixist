@@ -13,7 +13,9 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => 
 export const lit = (x: number, y: number, density: number) => density >= 1 || BAYER[(y & 3) * 4 + (x & 3)] < density;
 
 /** Opacity steps over the panel: the top of a mark is solid, lower cells fade. */
-export const shade = (density: number) => (density >= 0.95 ? 1 : density > 0.8 ? 0.72 : density > 0.62 ? 0.48 : 0.28);
+export const SHADES = [1, 0.72, 0.48, 0.28];
+export const shadeAt = (density: number) => (density >= 0.95 ? 0 : density > 0.8 ? 1 : density > 0.62 ? 2 : 3);
+export const shade = (density: number) => SHADES[shadeAt(density)];
 
 /** Density from the top (1) to the base (0.45) of a mark; the top 2 cells are always full. */
 export const densityAt = (fromTop: number, height: number) =>
@@ -101,6 +103,24 @@ export function column(
     row += p.rows;
   });
   ctx.globalAlpha = 1;
+}
+
+/**
+ * SVG paths of a horizontal meter of `cols` × `rows` cells with columns `from` to `to` filled:
+ * one path per opacity step (see SHADES), and the empty track. The last 2 columns are solid.
+ */
+export function meterPaths(cols: number, rows: number, from: number, to: number, cell: number, pitch: number) {
+  const fill = SHADES.map(() => "");
+  let track = "";
+  for (let x = 0; x < cols; x++) {
+    const d = densityAt(to - 1 - x, to - from);
+    for (let y = 0; y < rows; y++) {
+      const rect = `M${x * pitch} ${y * pitch}h${cell}v${cell}h-${cell}z`;
+      if (x < from || x >= to) track += rect;
+      else if (lit(x, y, d)) fill[shadeAt(d)] += rect;
+    }
+  }
+  return { fill, track };
 }
 
 export interface Slice {

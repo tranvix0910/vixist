@@ -8,7 +8,6 @@
   // selects all, Escape clears, Enter reveals (or expands a group), Cmd/Ctrl+Backspace or
   // Delete cleans the selection.
   import { SvelteSet } from "svelte/reactivity";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import type { Artifact } from "../lib/api";
   import { revealPath } from "../lib/api";
   import { store } from "../lib/store.svelte";
@@ -18,6 +17,7 @@
   import ProviderIcon from "./ProviderIcon.svelte";
   import Menu, { type MenuItem } from "./Menu.svelte";
   import PixelIcon from "./PixelIcon.svelte";
+  import PixelLoader from "./PixelLoader.svelte";
 
   let {
     items,
@@ -364,7 +364,7 @@
     </div>
     {#if !rows.length && !total && loading}
       <div class="empty" role="status" aria-live="polite">
-        <LoaderCircle size={20} class="spin" />
+        <PixelLoader size={30} />
         <p class="secondary">{loading}</p>
       </div>
     {:else if !rows.length}

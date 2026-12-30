@@ -1,5 +1,5 @@
 // Run with `npm test` (Node strips the types).
-import { bucketAt, bucketCols, cellsFor, densityAt, grid, lit, sliceAt } from "./pixel.ts";
+import { bucketAt, bucketCols, cellsFor, densityAt, grid, lit, meterPaths, sliceAt } from "./pixel.ts";
 
 function ok(cond: unknown, msg = "assertion failed"): asserts cond {
   if (!cond) throw new Error(msg);
@@ -54,5 +54,14 @@ eq(sliceAt(slices, 80, 10, 100, 60), 1);
 eq(sliceAt(slices, -80, 0, 100, 60), 2);
 eq(sliceAt(slices, 0, 0, 100, 60), -1);
 eq(sliceAt(slices, 0, -120, 100, 60), -1);
+
+// Meter: solid at the end of the fill, empty cells only outside it.
+const cells = (d: string) => d.split("M").length - 1;
+const m = meterPaths(20, 3, 0, 10, 3, 4);
+eq(cells(m.track), 30);
+ok(m.fill[0].includes("M36 0h3") && m.fill[0].includes("M32 8h3"));
+ok(cells(m.fill.join("")) < 30, "dithered");
+eq(cells(meterPaths(20, 3, 0, 0, 3, 4).track), 60);
+eq(meterPaths(20, 3, 0, 20, 3, 4).track, "");
 
 console.log("pixel tests passed");

@@ -1,13 +1,13 @@
 <script lang="ts">
   // Activity panel: queued and running package operations with a live log and Cancel, then the
   // operation history. Glass panel anchored under the toolbar; Escape closes it.
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { onMount } from "svelte";
   import type { Outcome } from "../lib/api";
   import { store } from "../lib/store.svelte";
   import ActivityLog from "./ActivityLog.svelte";
   import type { IconName } from "../lib/pixel-icons";
   import PixelIcon from "./PixelIcon.svelte";
+  import PixelLoader from "./PixelLoader.svelte";
 
   let el: HTMLElement;
   const jobs = $derived([...store.jobs.values()].sort((a, b) => Number(b.running) - Number(a.running)));
@@ -53,7 +53,7 @@
         {#each jobs as j (j.op.id)}
           <article class="job">
             <div class="job-head">
-              {#if j.running}<LoaderCircle size={15} class="spin" />{:else}<PixelIcon name="clock" size={12} />{/if}
+              {#if j.running}<PixelLoader />{:else}<PixelIcon name="clock" size={12} />{/if}
               <div class="what">
                 <span class="truncate"><strong>{VERB[j.op.op]} {j.op.package.name}</strong></span>
                 <span class="secondary">{j.running ? "Running" : "Queued"} · {j.op.package.manager}</span>
