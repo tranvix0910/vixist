@@ -7,6 +7,7 @@
   import ProviderIcon from "../components/ProviderIcon.svelte";
   import { providerStyle } from "../lib/providers";
   import PixelIcon from "../components/PixelIcon.svelte";
+  import StatusLabel from "../components/StatusLabel.svelte";
   import PixelArt from "../components/PixelArt.svelte";
   import PixelLoader from "../components/PixelLoader.svelte";
   import PixelMeter from "../components/PixelMeter.svelte";
@@ -122,7 +123,7 @@
                 <span class="truncate">{a.name}</span>
                 <span class="secondary truncate" title={a.path}>{a.path}</span>
               </span>
-              <span>{#if a.stale}<span class="capsule">Stale</span>{/if}</span>
+              <span>{#if a.stale}<StatusLabel level="stale" />{/if}</span>
               <span style:--meter={providerStyle(a.provider).color}><PixelMeter value={a.size / top[0].size} /></span>
               <span class="num size">{bytes(a.size)}</span>
               <input

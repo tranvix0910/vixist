@@ -100,5 +100,5 @@ Plan: [docs/plans/usage-history.md](docs/plans/usage-history.md)
 - [x] [#71](https://github.com/tranvix0910/vixist/issues/71) Pixel icon set across the app
 - [x] [#72](https://github.com/tranvix0910/vixist/issues/72) Pixel meters and loader
 - [x] [#73](https://github.com/tranvix0910/vixist/issues/73) Pixel illustrations for empty and finished states
-- [ ] [#74](https://github.com/tranvix0910/vixist/issues/74) Pixel checkboxes and safety labels
+- [x] [#74](https://github.com/tranvix0910/vixist/issues/74) Pixel checkboxes and safety labels
 - [ ] [#75](https://github.com/tranvix0910/vixist/issues/75) Disk map on the Overview

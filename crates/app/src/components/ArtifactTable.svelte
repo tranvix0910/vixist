@@ -17,6 +17,7 @@
   import ProviderIcon from "./ProviderIcon.svelte";
   import Menu, { type MenuItem } from "./Menu.svelte";
   import PixelIcon from "./PixelIcon.svelte";
+  import StatusLabel from "./StatusLabel.svelte";
   import PixelArt from "./PixelArt.svelte";
   import PixelMeter from "./PixelMeter.svelte";
 
@@ -43,7 +44,6 @@
     { key: "last_used", label: "Last used" },
     { key: "safety", label: "Status" },
   ];
-  const SAFETY = { safe: "Safe", review: "Review", keep: "Keep" } as const;
 
   const REVEAL = navigator.userAgent.includes("Windows") ? "Show in Explorer" : "Reveal in Finder";
   const uid = Math.random().toString(36).slice(2, 8);
@@ -327,14 +327,8 @@
           <span role="gridcell" class="truncate muted" title={a.path}>{a.path}</span>
           <span role="gridcell" class="muted">{ago(a.last_used)}</span>
           <span role="gridcell" class="status">
-            {#if g}
-              <span class="capsule {a.safety}" title="Worst level in this group">{SAFETY[a.safety]}</span>
-            {:else if !isGroup(a)}
-              <span class="capsule {a.safety}" title={a.safety_reason} {...{ "aria-description": a.safety_reason }}
-                >{SAFETY[a.safety]}</span
-              >
-            {/if}
-            {#if a.stale}<span class="capsule">Stale</span>{/if}
+            <StatusLabel level={a.safety} title={isGroup(a) ? "Worst level in this group" : a.safety_reason} />
+            {#if a.stale}<StatusLabel level="stale" />{/if}
           </span>
           <span role="gridcell" class="actions">
             <button
@@ -395,14 +389,26 @@
     flex: 1;
     min-height: 200px;
     overflow: hidden;
+    container-type: inline-size;
   }
   .row {
     display: grid;
-    grid-template-columns: 20px minmax(140px, 2.2fr) 84px 72px 72px minmax(150px, 3fr) 72px 104px 60px;
+    grid-template-columns: 20px minmax(120px, 2.2fr) 84px 72px 72px minmax(90px, 3fr) 72px 138px 60px;
     gap: 10px;
     align-items: center;
     height: 28px;
     padding: 0 10px;
+  }
+  /* Narrow window: drop Provider, Version and Last used so Status and the actions stay visible. */
+  @container (max-width: 820px) {
+    .row {
+      grid-template-columns: 20px minmax(100px, 2.2fr) 72px minmax(80px, 3fr) 138px 60px;
+    }
+    .row > :nth-child(3),
+    .row > :nth-child(5),
+    .row > :nth-child(7) {
+      display: none;
+    }
   }
   .head {
     height: 28px;
