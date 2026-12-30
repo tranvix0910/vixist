@@ -1,11 +1,7 @@
 <script lang="ts">
   // Packages: installed, outdated and searchable packages of one manager. Every action goes
   // through PackageSheet, which previews the exact command before anything runs.
-  import Download from "@lucide/svelte/icons/download";
-  import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import PackageSearch from "@lucide/svelte/icons/package-search";
-  import Search from "@lucide/svelte/icons/search";
   import {
     listOutdated,
     listPackages,
@@ -22,6 +18,7 @@
   import Menu, { type MenuItem } from "../components/Menu.svelte";
   import Page from "../components/Page.svelte";
   import PackageSheet from "../components/PackageSheet.svelte";
+  import PixelIcon from "../components/PixelIcon.svelte";
 
   const tabs = ["Installed", "Updates", "Discover"] as const;
   let tab = $state<(typeof tabs)[number]>("Installed");
@@ -139,7 +136,7 @@
 <Page title="Packages" subtitle={mgr ? `${mgr.display_name} · global packages` : undefined} scan={false} scroll={false}>
   {#snippet tools()}
     <label class="search">
-      <Search size={14} />
+      <PixelIcon name="search" size={12} />
       <input
         type="search"
         placeholder={tab === "Discover" ? `Search ${mgr?.display_name ?? ""}` : "Filter"}
@@ -151,13 +148,13 @@
 
   {#if store.managersFailed}
     <div class="empty">
-      <PackageSearch size={28} />
+      <PixelIcon name="package" size={24} />
       <p>Package managers could not be loaded.</p>
       <button onclick={() => store.loadManagers()}>Retry</button>
     </div>
   {:else if store.managers && !store.managers.length}
     <div class="empty">
-      <PackageSearch size={28} />
+      <PixelIcon name="package" size={24} />
       <p>No supported package manager was found on this computer.</p>
     </div>
   {:else}
@@ -252,7 +249,7 @@
                       class="plain icon"
                       aria-label="Actions for {p.name}"
                       aria-haspopup="menu"
-                      onclick={(e) => openMenu(e, p)}><Ellipsis size={16} /></button
+                      onclick={(e) => openMenu(e, p)}><PixelIcon name="ellipsis" size={12} /></button
                     >
                   {/if}
                 </span>
@@ -291,7 +288,7 @@
         {/if}
       {:else if !query.trim()}
         <div class="empty">
-          <PackageSearch size={28} />
+          <PixelIcon name="package" size={24} />
           <p class="muted">Search {mgr?.display_name ?? "the registry"} to find a package to install.</p>
         </div>
       {:else if searching && !hits}
@@ -322,7 +319,7 @@
                     aria-label="Install {h.name}"
                     onclick={() => (sheet = [op("install", ref(h.name, versions[h.name], h.cask))])}
                   >
-                    <Download size={14} /> Install
+                    <PixelIcon name="download" size={12} /> Install
                   </button>
                 {/if}
               </span>

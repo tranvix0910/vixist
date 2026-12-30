@@ -1,9 +1,6 @@
 <script lang="ts">
   import { hierarchy, treemap, treemapSquarify, type HierarchyRectangularNode } from "d3-hierarchy";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import FolderOpen from "@lucide/svelte/icons/folder-open";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import X from "@lucide/svelte/icons/x";
   import type { Artifact } from "../lib/api";
   import { revealPath } from "../lib/api";
   import { store } from "../lib/store.svelte";
@@ -11,6 +8,7 @@
   import { providerStyle } from "../lib/providers";
   import Page from "../components/Page.svelte";
   import ProviderIcon from "../components/ProviderIcon.svelte";
+  import PixelIcon from "../components/PixelIcon.svelte";
 
   type Node = { name: string; children?: Node[]; artifact?: Artifact; size?: number };
   type Cell = HierarchyRectangularNode<Node>;
@@ -83,7 +81,7 @@
         All items
       </button>
       {#if provider}
-        <ChevronRight size={13} class="sep" aria-hidden="true" />
+        <PixelIcon name="chevron-right" size={12} class="sep" />
         <span class="crumb current" aria-current="page">
           <ProviderIcon {provider} size={16} />
           {providerStyle(provider).label}
@@ -186,7 +184,7 @@
         <div class="aside-head">
           <ProviderIcon provider={a.provider} size={28} />
           <h2>{a.name}</h2>
-          <button class="plain icon" aria-label="Close details" onclick={() => (detail = null)}><X size={15} /></button>
+          <button class="plain icon" aria-label="Close details" onclick={() => (detail = null)}><PixelIcon name="x" size={12} /></button>
         </div>
         <p class="big num">{bytes(a.size)}</p>
         <dl>
@@ -205,7 +203,7 @@
         </dl>
         <div class="aside-actions">
           <button onclick={() => revealPath(a.path).catch((e) => (store.error = String(e)))}>
-            <FolderOpen size={15} />
+            <PixelIcon name="folder-open" size={12} />
             {REVEAL}
           </button>
           <button

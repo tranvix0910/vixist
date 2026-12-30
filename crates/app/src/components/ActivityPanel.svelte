@@ -1,25 +1,22 @@
 <script lang="ts">
   // Activity panel: queued and running package operations with a live log and Cancel, then the
   // operation history. Glass panel anchored under the toolbar; Escape closes it.
-  import CircleCheck from "@lucide/svelte/icons/circle-check";
-  import CircleSlash from "@lucide/svelte/icons/circle-slash";
-  import CircleX from "@lucide/svelte/icons/circle-x";
-  import Clock from "@lucide/svelte/icons/clock";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import X from "@lucide/svelte/icons/x";
   import { onMount } from "svelte";
   import type { Outcome } from "../lib/api";
   import { store } from "../lib/store.svelte";
   import ActivityLog from "./ActivityLog.svelte";
+  import type { IconName } from "../lib/pixel-icons";
+  import PixelIcon from "./PixelIcon.svelte";
 
   let el: HTMLElement;
   const jobs = $derived([...store.jobs.values()].sort((a, b) => Number(b.running) - Number(a.running)));
 
-  const OUTCOME: Record<Outcome, { label: string; icon: typeof CircleCheck; cls: string }> = {
-    succeeded: { label: "Succeeded", icon: CircleCheck, cls: "ok" },
-    failed: { label: "Failed", icon: CircleX, cls: "bad" },
-    cancelled: { label: "Cancelled", icon: CircleSlash, cls: "muted" },
-    timed_out: { label: "Timed out", icon: Clock, cls: "bad" },
+  const OUTCOME: Record<Outcome, { label: string; icon: IconName; cls: string }> = {
+    succeeded: { label: "Succeeded", icon: "check", cls: "ok" },
+    failed: { label: "Failed", icon: "x", cls: "bad" },
+    cancelled: { label: "Cancelled", icon: "ban", cls: "muted" },
+    timed_out: { label: "Timed out", icon: "clock", cls: "bad" },
   };
   const VERB = { install: "Install", uninstall: "Uninstall", upgrade: "Update", purge: "Purge" };
 
@@ -47,7 +44,7 @@
 >
   <header>
     <h2>Activity</h2>
-    <button class="plain icon" aria-label="Close activity" onclick={() => (store.activityOpen = false)}><X size={15} /></button>
+    <button class="plain icon" aria-label="Close activity" onclick={() => (store.activityOpen = false)}><PixelIcon name="x" size={12} /></button>
   </header>
 
   <div class="body">
@@ -56,7 +53,7 @@
         {#each jobs as j (j.op.id)}
           <article class="job">
             <div class="job-head">
-              {#if j.running}<LoaderCircle size={15} class="spin" />{:else}<Clock size={15} />{/if}
+              {#if j.running}<LoaderCircle size={15} class="spin" />{:else}<PixelIcon name="clock" size={12} />{/if}
               <div class="what">
                 <span class="truncate"><strong>{VERB[j.op.op]} {j.op.package.name}</strong></span>
                 <span class="secondary">{j.running ? "Running" : "Queued"} · {j.op.package.manager}</span>
@@ -81,7 +78,7 @@
           {#each store.history as r (r.id)}
             {@const o = OUTCOME[r.outcome]}
             <li>
-              <span class="st {o.cls}" title={o.label}><o.icon size={15} /><span class="sr-only">{o.label}</span></span>
+              <span class="st {o.cls}" title={o.label}><PixelIcon name={o.icon} size={12} /><span class="sr-only">{o.label}</span></span>
               <div class="what">
                 <span class="truncate">{VERB[r.op]} {r.package.name}</span>
                 <code class="secondary truncate" title={r.command_line}>{r.command_line}</code>

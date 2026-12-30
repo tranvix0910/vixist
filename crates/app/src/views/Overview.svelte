@@ -1,12 +1,11 @@
 <script lang="ts">
-  import ScanSearch from "@lucide/svelte/icons/scan-search";
-  import Sparkles from "@lucide/svelte/icons/sparkles";
   import { store } from "../lib/store.svelte";
   import { bytes, since, sumBy } from "../lib/format";
   import Page from "../components/Page.svelte";
   import PixelDonut from "../components/PixelDonut.svelte";
   import PixelHistory from "../components/PixelHistory.svelte";
   import ProviderIcon from "../components/ProviderIcon.svelte";
+  import PixelIcon from "../components/PixelIcon.svelte";
 
   const total = $derived(store.all.reduce((s, a) => s + a.size, 0));
   const byProvider = $derived(sumBy(store.all, (a) => a.provider));
@@ -72,7 +71,7 @@
             <div class="cta">
               <p class="muted">Scan your projects to find node_modules, target, .venv and more.</p>
               <button class="primary large" onclick={() => store.scan()}>
-                <ScanSearch size={18} /> Scan now
+                <PixelIcon name="search" size={18} /> Scan now
               </button>
             </div>
           {/if}
@@ -83,7 +82,7 @@
               onclick={reclaim}
               aria-label="Reclaimable {bytes(reclaimBytes)}: select {safeItems.length} safe items and review the clean"
             >
-              <span class="reclaim-icon"><Sparkles size={16} /></span>
+              <span class="reclaim-icon"><PixelIcon name="sparkle" size={18} /></span>
               <span class="reclaim-text">
                 <span class="eyebrow">Reclaimable</span>
                 <strong class="num">{bytes(reclaimBytes)}</strong>

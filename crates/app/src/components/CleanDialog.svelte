@@ -1,15 +1,13 @@
 <script lang="ts">
   // Clean flow as a centered modal: plan_clean preview -> choose Trash/Permanent (permanent needs an
   // extra confirm) -> execute_clean -> result summary -> refresh the store.
-  import CircleCheck from "@lucide/svelte/icons/circle-check";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import Trash from "@lucide/svelte/icons/trash";
-  import TriangleAlert from "@lucide/svelte/icons/triangle-exclamation-point";
   import { untrack } from "svelte";
   import { executeClean, onCleanProgress, planClean, type CleanPlan, type CleanProgress, type CleanReport } from "../lib/api";
   import { store } from "../lib/store.svelte";
   import { bytes } from "../lib/format";
   import ProviderIcon from "./ProviderIcon.svelte";
+  import PixelIcon from "./PixelIcon.svelte";
 
   let { paths, onclose }: { paths: string[]; onclose: () => void } = $props();
 
@@ -84,7 +82,7 @@
 >
   {#if report}
     <div class="head">
-      <span class="badge ok"><CircleCheck size={22} /></span>
+      <span class="badge ok"><PixelIcon name="check" size={24} /></span>
       <div>
         <h1 id="clean-title">Clean finished</h1>
         <p class="muted">
@@ -113,7 +111,7 @@
   {:else}
     <div class="head">
       <span class="badge" class:warn={permanent}>
-        {#if permanent}<TriangleAlert size={22} />{:else}<Trash size={22} />{/if}
+        {#if permanent}<PixelIcon name="warning" size={24} />{:else}<PixelIcon name="trash" size={24} />{/if}
       </span>
       <div>
         <h1 id="clean-title">Clean {plural(plan?.items.length ?? paths.length)}?</h1>
@@ -151,7 +149,7 @@
       </ul>
       {#if plan.review_count}
         <div class="notice" role="note">
-          <TriangleAlert size={16} />
+          <PixelIcon name="warning" size={18} />
           <span
             >{plural(plan.review_count)} ({bytes(plan.review_bytes)}) {plan.review_count === 1 ? "needs" : "need"} a
             review: slow to restore or possibly in use.</span
@@ -186,7 +184,7 @@
       </div>
       {#if permanent}
         <div class="warning" role="alert">
-          <TriangleAlert size={16} />
+          <PixelIcon name="warning" size={18} />
           <label>
             <input type="checkbox" bind:checked={confirmed} disabled={running} />
             I understand these files cannot be recovered.

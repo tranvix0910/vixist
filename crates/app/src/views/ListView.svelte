@@ -1,8 +1,4 @@
 <script lang="ts">
-  import FolderTree from "@lucide/svelte/icons/folder-tree";
-  import ListFilter from "@lucide/svelte/icons/list-filter";
-  import Search from "@lucide/svelte/icons/search";
-  import ShieldCheck from "@lucide/svelte/icons/shield-check";
   import type { Artifact, ArtifactKind, Safety } from "../lib/api";
   import { since } from "../lib/format";
   import { atLeast } from "../lib/group";
@@ -11,6 +7,7 @@
   import ArtifactTable from "../components/ArtifactTable.svelte";
   import Menu, { type MenuItem } from "../components/Menu.svelte";
   import Page from "../components/Page.svelte";
+  import PixelIcon from "../components/PixelIcon.svelte";
 
   let { title, items }: { title: string; items: Artifact[] } = $props();
 
@@ -142,7 +139,7 @@
 <Page {title} {subtitle} scroll={false}>
   {#snippet tools()}
     <label class="search">
-      <Search size={14} />
+      <PixelIcon name="search" size={12} />
       <input type="search" placeholder="Search" aria-label="Search name or path" bind:value={query} />
     </label>
     <button
@@ -152,7 +149,7 @@
       disabled={!safeShown.length}
       onclick={selectSafe}
     >
-      <ShieldCheck size={18} />
+      <PixelIcon name="shield" size={18} />
     </button>
     {#if title === "Projects"}
       <button
@@ -163,7 +160,7 @@
         title="By project"
         onclick={() => (f.byProject = !f.byProject)}
       >
-        <FolderTree size={18} />
+        <PixelIcon name="tree" size={18} />
       </button>
     {/if}
     <button
@@ -176,7 +173,7 @@
       title="Filter"
       onclick={openFilter}
     >
-      <ListFilter size={18} />
+      <PixelIcon name="filter" size={18} />
       {#if filtered}<span class="dot" aria-hidden="true"></span>{/if}
     </button>
   {/snippet}

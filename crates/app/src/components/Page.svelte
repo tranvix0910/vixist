@@ -1,12 +1,11 @@
 <script lang="ts">
   // One view: unified toolbar (drag region, title, view controls, Scan), banners, then content.
   import type { Snippet } from "svelte";
-  import CircleAlert from "@lucide/svelte/icons/circle-exclamation-point";
-  import X from "@lucide/svelte/icons/x";
   import { store } from "../lib/store.svelte";
   import FullDiskAccess from "./FullDiskAccess.svelte";
   import ScanButton from "./ScanButton.svelte";
   import ActivityButton from "./ActivityButton.svelte";
+  import PixelIcon from "./PixelIcon.svelte";
 
   let {
     title,
@@ -42,9 +41,9 @@
   <FullDiskAccess />
   {#if store.error}
     <div class="alert" role="alert">
-      <CircleAlert size={16} />
+      <PixelIcon name="warning" size={18} />
       <span class="truncate" title={store.error}>{store.error}</span>
-      <button class="plain icon" aria-label="Dismiss error" onclick={() => (store.error = null)}><X size={14} /></button>
+      <button class="plain icon" aria-label="Dismiss error" onclick={() => (store.error = null)}><PixelIcon name="x" size={12} /></button>
     </div>
   {/if}
   {@render children()}

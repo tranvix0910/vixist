@@ -2,8 +2,8 @@
   // macOS only: without Full Disk Access, scans silently skip protected folders. Explain and link.
   import { onMount } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import ShieldAlert from "@lucide/svelte/icons/shield-exclamation-point";
   import { checkFullDiskAccess, isTauri } from "../lib/api";
+  import PixelIcon from "./PixelIcon.svelte";
 
   const SETTINGS_URL = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
   const mac = navigator.userAgent.includes("Mac");
@@ -26,7 +26,7 @@
 
 {#if missing && !dismissed}
   <div class="banner card" role="region" aria-label="Full Disk Access">
-    <span class="icon"><ShieldAlert size={20} /></span>
+    <span class="icon"><PixelIcon name="warning" size={18} /></span>
     <div class="body">
       <strong>Vixist does not have Full Disk Access</strong>
       <p class="muted">Some folders (Library, Mail, other apps' containers) are skipped, so sizes may be incomplete.</p>

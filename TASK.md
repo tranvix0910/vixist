@@ -94,3 +94,11 @@ Plan: [docs/plans/usage-history.md](docs/plans/usage-history.md)
 - [x] [#66](https://github.com/tranvix0910/vixist/issues/66) PixelDonut of space by tool
 - [x] [#67](https://github.com/tranvix0910/vixist/issues/67) Overview layout with the history panels
 - [x] [#68](https://github.com/tranvix0910/vixist/issues/68) Polish and verify the usage history
+
+## M9: Pixel UI
+
+- [x] [#71](https://github.com/tranvix0910/vixist/issues/71) Pixel icon set across the app
+- [ ] [#72](https://github.com/tranvix0910/vixist/issues/72) Pixel meters and loader
+- [ ] [#73](https://github.com/tranvix0910/vixist/issues/73) Pixel illustrations for empty and finished states
+- [ ] [#74](https://github.com/tranvix0910/vixist/issues/74) Pixel checkboxes and safety labels
+- [ ] [#75](https://github.com/tranvix0910/vixist/issues/75) Disk map on the Overview

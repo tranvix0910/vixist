@@ -1,13 +1,5 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { setLucideProps } from "@lucide/svelte/context";
-  import ChartPie from "@lucide/svelte/icons/chart-pie";
-  import FolderCode from "@lucide/svelte/icons/folder-code";
-  import HardDrive from "@lucide/svelte/icons/hard-drive";
-  import LayoutGrid from "@lucide/svelte/icons/layout-grid";
-  import Package from "@lucide/svelte/icons/package";
-  import Settings from "@lucide/svelte/icons/settings";
-  import X from "@lucide/svelte/icons/x";
   import { isTauri } from "./lib/api";
   import { store, type View } from "./lib/store.svelte";
   import Overview from "./views/Overview.svelte";
@@ -19,25 +11,24 @@
   import ActivityPanel from "./components/ActivityPanel.svelte";
   import ActivityToast from "./components/ActivityToast.svelte";
   import { bytes } from "./lib/format";
+  import type { IconName } from "./lib/pixel-icons";
+  import PixelIcon from "./components/PixelIcon.svelte";
 
-  // SF Symbols "regular" weight is close to a 1.75 stroke at 16px.
-  setLucideProps({ size: 16, strokeWidth: 1.75 });
-
-  const sections: { title: string; items: { view: View; icon: typeof ChartPie }[] }[] = [
+  const sections: { title: string; items: { view: View; icon: IconName }[] }[] = [
     {
       title: "Library",
       items: [
-        { view: "Overview", icon: ChartPie },
-        { view: "Projects", icon: FolderCode },
-        { view: "Global & caches", icon: HardDrive },
-        { view: "Packages", icon: Package },
+        { view: "Overview", icon: "pie" },
+        { view: "Projects", icon: "project" },
+        { view: "Global & caches", icon: "drive" },
+        { view: "Packages", icon: "package" },
       ],
     },
     {
       title: "Tools",
       items: [
-        { view: "Treemap", icon: LayoutGrid },
-        { view: "Settings", icon: Settings },
+        { view: "Treemap", icon: "treemap" },
+        { view: "Settings", icon: "sliders" },
       ],
     },
   ];
@@ -81,7 +72,7 @@
     {#each sections as section}
       <h2 class="section">{section.title}</h2>
       <ul>
-        {#each section.items as { view, icon: Icon }}
+        {#each section.items as { view, icon }}
           {@const size = sizeOf(view)}
           <li>
             <button
@@ -90,7 +81,7 @@
               aria-current={store.view === view ? "page" : undefined}
               onclick={() => (store.view = view)}
             >
-              <span class="glyph"><Icon size={17} /></span>
+              <span class="glyph"><PixelIcon name={icon} /></span>
               <span class="label truncate">{view}</span>
               {#if size}<span class="trail num">{bytes(size)}</span>{/if}
             </button>
@@ -123,7 +114,7 @@
     {#if store.selected.size}
       <div class="selbar glass" role="region" aria-label="Selection">
         <button class="plain icon" aria-label="Clear selection" onclick={() => store.selected.clear()}>
-          <X size={15} />
+          <PixelIcon name="x" size={12} />
         </button>
         <span>
           <strong class="num">{store.selected.size.toLocaleString()}</strong> selected
@@ -213,8 +204,9 @@
   .glyph {
     display: grid;
     place-items: center;
-    width: 20px;
-    color: var(--accent-text);
+    width: 24px;
+    color: var(--px-1);
+    --px-2: var(--px-soft);
   }
   .label {
     flex: 1;
