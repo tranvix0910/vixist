@@ -202,13 +202,13 @@
   }
   .panels {
     display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
+    grid-template-columns: minmax(0, 3fr) minmax(430px, 2fr);
     gap: 12px;
     margin: 12px 0;
     flex: none;
   }
-  /* The sidebar takes 220 px; below ~1100 px of window the panels get too narrow side by side. */
-  @media (max-width: 1100px) {
+  /* The ring and its legend need 430 px; the sidebar takes 220 px, so narrow windows stack. */
+  @media (max-width: 1180px) {
     .panels {
       grid-template-columns: minmax(0, 1fr);
     }
