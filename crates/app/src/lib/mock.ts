@@ -1,6 +1,7 @@
 // Dev-only fake backend so `npm run dev` works in a plain browser. Never bundled in production
 // builds: api.ts only imports it when import.meta.env.DEV is true and Tauri is absent.
 // `?rows=10000` in the URL generates that many project artifacts; `?fda=0` simulates missing access.
+// `?demo=1` is for recording the README GIFs: no clean fails and package jobs run faster.
 
 import type {
   Artifact,
@@ -215,7 +216,7 @@ export async function invoke(cmd: string, args: Record<string, unknown> = {}): P
       }
       // Fail one item so the failure UI is exercisable.
       const [bad, ...ok] = p.items;
-      const failed = p.items.length > 1 ? [{ path: bad.path, error: "Permission denied (os error 13)" }] : [];
+      const failed = p.items.length > 1 && !params.get("demo") ? [{ path: bad.path, error: "Permission denied (os error 13)" }] : [];
       const cleaned = (failed.length ? ok : p.items).map((a) => a.path);
       const gone = new Set(cleaned);
       found = found.filter((a) => !gone.has(a.path));
@@ -413,7 +414,7 @@ function next(manager: string) {
       return;
     }
     finish(job, fail ? "failed" : "succeeded", fail ? 1 : 0, fail ? `E404 '${name}' is not in this registry` : null);
-  }, 250);
+  }, params.get("demo") ? 90 : 250);
 }
 
 function finish(job: Job, outcome: OpRecord["outcome"], exit_code: number | null, error: string | null) {
