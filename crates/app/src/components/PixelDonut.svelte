@@ -247,6 +247,7 @@
     white-space: nowrap;
   }
   .size {
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
   .pct {
