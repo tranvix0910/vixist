@@ -65,10 +65,15 @@ impl PackageManager for NpmManager {
     }
 
     fn list_installed(&self) -> Result<Vec<InstalledPackage>> {
+        // Only the npm in use: every operation runs through it. Other Node installs still show
+        // up under global packages.
+        let Some(root) = crate::npm::global_roots().into_iter().next() else {
+            return Ok(Vec::new());
+        };
         Ok(crate::npm::Npm
             .list_global()?
             .into_iter()
-            .filter(|a| a.scope == Scope::Global)
+            .filter(|a| a.scope == Scope::Global && a.path.starts_with(&root))
             .map(|a| InstalledPackage {
                 cask: false,
                 manager: "npm".into(),
@@ -117,10 +122,7 @@ pub fn eacces_hint(output: &str) -> Option<String> {
 
 /// Global `node_modules` from the npm provider, or its prefix when not created yet.
 fn global_root() -> Option<PathBuf> {
-    let root = crate::npm::Npm
-        .global_locations()
-        .into_iter()
-        .find(|p| p.ends_with("node_modules"))?;
+    let root = crate::npm::global_roots().into_iter().next()?;
     root.ancestors().find(|p| p.is_dir()).map(Path::to_path_buf)
 }
 

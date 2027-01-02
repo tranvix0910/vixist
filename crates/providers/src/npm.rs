@@ -1,5 +1,6 @@
 //! Node.js (npm): node_modules, global packages, ~/.npm cache.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use vixist_core::size::dir_size;
@@ -21,8 +22,7 @@ impl Provider for Npm {
     }
 
     fn global_locations(&self) -> Vec<PathBuf> {
-        prefix()
-            .map(|p| global_root(&p))
+        global_roots()
             .into_iter()
             // The cache root, not just _cacache: `_npx` holds node_modules trees too.
             .chain(cache_dir().and_then(|c| c.parent().map(Path::to_path_buf)))
@@ -34,9 +34,10 @@ impl Provider for Npm {
     }
 
     fn list_global(&self) -> Result<Vec<Artifact>> {
-        let mut out: Vec<Artifact> = prefix()
-            .map(|p| global_packages(&global_root(&p)))
-            .unwrap_or_default();
+        let mut out: Vec<Artifact> = global_roots()
+            .iter()
+            .flat_map(|r| global_packages(r))
+            .collect();
         if let Some(cache) = cache_dir().filter(|c| c.is_dir()) {
             out.push(artifact(
                 "npm cache".into(),
@@ -99,28 +100,71 @@ fn user_npmrc() -> Option<PathBuf> {
     })
 }
 
-/// npm global prefix: env, then `~/.npmrc`, then the platform default.
-fn prefix() -> Option<PathBuf> {
-    util::env_path(&["NPM_CONFIG_PREFIX", "npm_config_prefix"], || {
-        user_npmrc()
-            .and_then(|rc| npmrc_value(&rc, "prefix"))
-            .or_else(default_prefix)
-    })
+/// Global `node_modules` folders. The first one belongs to the npm in use. A prefix set by env
+/// or `~/.npmrc` is the only one; otherwise the usual folders of other Node installs follow.
+pub(crate) fn global_roots() -> Vec<PathBuf> {
+    let configured = util::env_path(&["NPM_CONFIG_PREFIX", "npm_config_prefix"], || {
+        user_npmrc().and_then(|rc| npmrc_value(&rc, "prefix"))
+    });
+    if let Some(prefix) = configured {
+        return vec![global_root(&prefix)];
+    }
+    let mut roots: Vec<PathBuf> = Vec::new();
+    let active = std::env::var_os("PATH").and_then(|p| active_prefix(&p));
+    for root in active
+        .into_iter()
+        .chain(default_prefixes())
+        .map(|p| global_root(&p))
+    {
+        if !roots.contains(&root) {
+            roots.push(root);
+        }
+    }
+    roots
+}
+
+/// npm's installer on Windows always sets this prefix, whichever Node runs it.
+#[cfg(windows)]
+fn default_prefixes() -> Vec<PathBuf> {
+    util::env_path(&["APPDATA"], dirs::data_dir)
+        .map(|d| d.join("npm"))
+        .into_iter()
+        .collect()
 }
 
 #[cfg(windows)]
-fn default_prefix() -> Option<PathBuf> {
-    util::env_path(&["APPDATA"], dirs::data_dir).map(|d| d.join("npm"))
+fn active_prefix(_path: &OsStr) -> Option<PathBuf> {
+    None
 }
 
 #[cfg(not(windows))]
-fn default_prefix() -> Option<PathBuf> {
+fn default_prefixes() -> Vec<PathBuf> {
     // Homebrew on Apple silicon, then the node installer / Intel Homebrew default.
     ["/opt/homebrew", "/usr/local"]
         .into_iter()
         .map(PathBuf::from)
         .chain(util::home_join(".npm-global"))
-        .find(|p| global_root(p).is_dir())
+        .filter(|p| global_root(p).is_dir())
+        .collect()
+}
+
+/// Prefix of the npm found on `path`, as npm works it out: the `prefix` in its built-in npmrc
+/// (Homebrew sets one), else the folder above the real `node` binary (nvm, fnm, installers).
+#[cfg(not(windows))]
+fn active_prefix(path: &OsStr) -> Option<PathBuf> {
+    let real = |program: &str| {
+        std::env::split_paths(path)
+            .map(|d| d.join(program))
+            .find(|f| f.is_file())
+            .and_then(|f| f.canonicalize().ok())
+    };
+    // <npm package>/bin/npm-cli.js
+    let builtin = real("npm")
+        .and_then(|cli| npmrc_value(&cli.parent()?.parent()?.join("npmrc"), "prefix"))
+        .filter(|p| p.is_absolute());
+    builtin
+        .or_else(|| Some(real("node")?.parent()?.parent()?.to_path_buf()))
+        .filter(|p| global_root(p).is_dir())
 }
 
 /// `node_modules` dir holding global packages for `prefix`.
@@ -242,6 +286,46 @@ mod tests {
         assert_eq!(npmrc_value(&rc, "prefix"), Some(PathBuf::from("/opt/npm")));
         assert_eq!(npmrc_value(&rc, "cache"), util::home_join("c"));
         assert_eq!(npmrc_value(&rc, "missing"), None);
+    }
+
+    /// nvm and fnm keep each Node in its own folder; fnm puts a symlink to it on PATH.
+    #[cfg(unix)]
+    #[test]
+    fn active_prefix_follows_node_on_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let node = base.join("versions/node/v22.1.0");
+        std::fs::create_dir_all(node.join("bin")).unwrap();
+        std::fs::write(node.join("bin/node"), "").unwrap();
+        let shell = base.join("shell");
+        std::os::unix::fs::symlink(&node, &shell).unwrap();
+        let path = std::env::join_paths([base.join("empty"), shell.join("bin")]).unwrap();
+
+        assert_eq!(active_prefix(&path), None, "no global node_modules yet");
+        write_pkg(&global_root(&node).join("npm"), r#"{"name":"npm"}"#);
+        assert_eq!(active_prefix(&path), Some(node));
+        assert_eq!(active_prefix(OsStr::new("")), None);
+    }
+
+    /// Homebrew links bin/node into the Cellar and sets the real prefix in npm's own npmrc.
+    #[cfg(unix)]
+    #[test]
+    fn active_prefix_reads_builtin_npmrc() {
+        let dir = tempfile::tempdir().unwrap();
+        let brew = dir.path().canonicalize().unwrap();
+        let cellar = brew.join("Cellar/node/24.1.0/bin");
+        let npm = global_root(&brew).join("npm");
+        for d in [&cellar, &npm.join("bin"), &brew.join("bin")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(cellar.join("node"), "").unwrap();
+        std::fs::write(npm.join("bin/npm-cli.js"), "").unwrap();
+        std::fs::write(npm.join("npmrc"), format!("prefix = {}\n", brew.display())).unwrap();
+        let link = std::os::unix::fs::symlink::<PathBuf, PathBuf>;
+        link(cellar.join("node"), brew.join("bin/node")).unwrap();
+        link(npm.join("bin/npm-cli.js"), brew.join("bin/npm")).unwrap();
+
+        assert_eq!(active_prefix(brew.join("bin").as_os_str()), Some(brew));
     }
 
     #[test]

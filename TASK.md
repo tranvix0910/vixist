@@ -76,6 +76,7 @@ Task tracking for Vixist. Each task links to a GitHub issue. See [docs/PLAN.md](
 - [x] [#50](https://github.com/tranvix0910/vixist/issues/50) Activity panel with live log and history
 - [x] [#51](https://github.com/tranvix0910/vixist/issues/51) `vx install`, `vx uninstall`, `vx outdated`, `vx upgrade` commands
 - [x] [#52](https://github.com/tranvix0910/vixist/issues/52) Leftover app data cleanup after uninstall
+- [x] [#79](https://github.com/tranvix0910/vixist/issues/79) Find npm global packages of the Node in use (nvm, fnm)
 
 ## M7: Cleanup guidance
 
